@@ -1130,12 +1130,436 @@ blockquote {
   background: #211f1c;
   color: white;
 }
-.market-card{box-shadow:0 8px 26px rgba(30,28,25,.08);transition:transform .2s ease,box-shadow .2s ease}
-.market-card:hover{transform:translateY(-4px);box-shadow:0 16px 35px rgba(30,28,25,.14)}
-.market-card .cover img{object-fit:cover}
-.market-card .copy strong{display:block;font-size:20px;margin:8px 0}
-.market-action{display:block;margin-top:14px;padding:10px 14px;border-radius:12px;background:#ffe272;font-weight:750;text-align:center}
-.market-detail{background:#fff9df;border:1px solid #f2df8c;border-radius:18px;padding:18px;margin:16px 0}
-.market-detail h3{font-size:30px;margin:10px 0}
-.market-request{background:white;border-radius:12px;padding:12px;margin-top:12px}
-.market-controls{justify-content:flex-start}
+.market-card {
+  box-shadow: 0 8px 26px rgba(30, 28, 25, 0.08);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.market-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 35px rgba(30, 28, 25, 0.14);
+}
+.market-card .cover img {
+  object-fit: cover;
+}
+.market-card .copy strong {
+  display: block;
+  font-size: 20px;
+  margin: 8px 0;
+}
+.market-action {
+  display: block;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #ffe272;
+  font-weight: 750;
+  text-align: center;
+}
+.market-detail {
+  background: #fff9df;
+  border: 1px solid #f2df8c;
+  border-radius: 18px;
+  padding: 18px;
+  margin: 16px 0;
+}
+.market-detail h3 {
+  font-size: 30px;
+  margin: 10px 0;
+}
+.market-request {
+  background: white;
+  border-radius: 12px;
+  padding: 12px;
+  margin-top: 12px;
+}
+.market-controls {
+  justify-content: flex-start;
+}
+.student {
+  max-width: 890px;
+  padding: 0 4% 22px;
+}
+.profile-cover,
+.edit-face,
+.clubcover {
+  background: #ffe478;
+}
+.profile-cover {
+  margin: 0 -6% 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6%;
+  height: 155px;
+}
+.profile-cover img {
+  width: 48%;
+  height: 95%;
+}
+.profile-cover span,
+.edit-face,
+.edit-face span,
+.profile-actions,
+.profile-tabs,
+.interests,
+.session-actions,
+.clubbody h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.profile-cover span {
+  font-weight: 800;
+  font-size: clamp(14px, 2vw, 20px);
+  overflow-wrap: anywhere;
+}
+.identity {
+  background: none;
+  padding: 0;
+  align-items: flex-end;
+  margin: -34px 0 12px;
+}
+.identity > div {
+  padding-top: 52px;
+  flex: 1;
+  min-width: 135px;
+}
+.identity .avatar {
+  height: 112px;
+  width: 112px;
+  font-size: 38px;
+}
+.identity h1,
+.clubcover h1 {
+  margin: 0;
+  letter-spacing: -0.045em;
+}
+.identity p,
+.student > p {
+  margin: 6px 0;
+}
+.interests,
+.profile-actions {
+  flex-wrap: wrap;
+  margin: 14px 0;
+}
+.interests span {
+  background: #f0ebff;
+  color: #503884;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 14px;
+}
+.profile-actions button {
+  flex: auto;
+  min-height: 44px;
+}
+.session-actions,
+.profile-tabs {
+  border-top: 1px solid #ece9df;
+  margin-top: 24px;
+  padding-top: 10px;
+  justify-content: space-between;
+}
+.session-actions {
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.session-actions button:last-child,
+.danger {
+  color: #a3362b;
+  margin-left: auto;
+}
+.profile-tabs {
+  margin-bottom: 20px;
+  gap: 0;
+  border-bottom: 1px solid #ece9df;
+}
+.profile-tabs button {
+  border-radius: 0;
+  color: #69665f;
+  padding: 12px 4px;
+  flex: 1;
+  border-bottom: 3px solid transparent;
+}
+.profile-tabs [aria-pressed="true"] {
+  color: #221f19;
+  border-color: #edb908;
+}
+.profile-editor {
+  width: min(560px, 95vw);
+}
+.edit-face {
+  border-radius: 18px;
+  padding: 16px;
+  gap: 18px;
+}
+.edit-face .avatar {
+  height: 74px;
+  width: 74px;
+  border: 3px solid white;
+}
+.edit-face span {
+  position: relative;
+  background: white;
+  padding: 10px;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.edit-face input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.edit-face span:focus-within {
+  outline: 2px solid;
+}
+.fieldpair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 124px;
+  align-items: end;
+  gap: 10px;
+}
+.fieldpair label {
+  margin: 7px 0;
+}
+.fieldpair select {
+  font-size: 14px;
+  padding: 12px 6px;
+  background: #faf8f1;
+}
+.profile-editor .primary {
+  width: 100%;
+  margin-top: 16px;
+}
+.settingsbox h3 {
+  margin: 20px 0 8px;
+  font-size: 17px;
+}
+.pref {
+  width: 100%;
+  justify-content: space-between;
+  padding: 12px 0;
+}
+.pref i {
+  background: #ccc9be;
+  border-radius: 16px;
+  padding: 3px;
+  width: 44px;
+}
+.pref i:before {
+  content: "";
+  display: block;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+}
+.pref[aria-checked="true"] i {
+  background: #27251f;
+}
+.pref[aria-checked="true"] i:before {
+  margin-left: auto;
+  background: #ffe272;
+}
+.talk {
+  background: #f9f8f4;
+}
+.chatbar {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e4e0d5;
+  flex-wrap: nowrap !important;
+}
+.chatbar > button {
+  text-align: left;
+  justify-content: flex-start;
+  flex: 1;
+}
+.chatmenu {
+  position: relative;
+  flex: none;
+}
+.chatmenu summary {
+  list-style: none;
+  cursor: pointer;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: white;
+  border: 1px solid #e4e0d5;
+}
+.chatmenu > div {
+  position: absolute;
+  right: 0;
+  top: 48px;
+  width: min(236px, 75vw);
+  background: white;
+  border-radius: 18px;
+  padding: 8px;
+  box-shadow: 0 10px 36px #32281122;
+  z-index: 4;
+  max-height: 52dvh;
+  overflow: auto;
+}
+.talk .chatmenu button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 11px;
+}
+.chatmenu svg,
+.threads small svg {
+  width: 18px;
+  height: 18px;
+}
+.threads.dense .thread {
+  padding: 4px;
+  margin: 3px 0;
+}
+.threads.dense .avatar {
+  width: 28px;
+  height: 28px;
+}
+.bubble:not(.mine) {
+  background: white;
+  border: 1px solid #eae6dd;
+  border-bottom-left-radius: 4px;
+}
+.bubble.mine {
+  border-bottom-right-radius: 4px;
+}
+.bubble h3 {
+  margin: 3px 0 8px;
+}
+.bubble small button {
+  font-size: 12px;
+}
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 28px 0 16px;
+}
+.group-label small {
+  background: #ffe272;
+  padding: 4px 10px;
+  border-radius: 20px;
+  color: #28251c;
+}
+.clubpage {
+  margin: 16px 0 44px;
+  overflow-wrap: anywhere;
+}
+.clubcover {
+  display: grid;
+  grid-template-columns: 35% 1fr;
+  overflow: hidden;
+  border-radius: 24px;
+}
+.clubcover img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  max-height: 340px;
+}
+.clubcover > div {
+  padding: clamp(18px, 4vw, 46px);
+}
+.clubcover small {
+  font-weight: 700;
+  color: #584618;
+}
+.clubcover h1 {
+  font-size: clamp(32px, 4vw, 58px);
+  margin-top: 10px;
+}
+.clubcover .rail {
+  margin-bottom: 0;
+}
+.clubcover .soft {
+  background: #fffdf6;
+}
+.clubbody {
+  display: grid;
+  grid-template-columns: 30% minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+  margin-top: 26px;
+}
+.clubbody aside,
+.announce,
+.empty {
+  background: white;
+  border: 1px solid #e6e3da;
+  padding: 22px;
+  border-radius: 20px;
+}
+.clubbody aside h3 {
+  margin: 0 0 8px;
+}
+.clubbody p {
+  white-space: pre-wrap;
+  line-height: 1.55;
+}
+.clubbody h2 {
+  font-size: 25px;
+}
+.announce {
+  margin-top: 16px;
+}
+.announce textarea {
+  margin: 12px 0;
+}
+.announce h3 {
+  margin: 12px 0;
+}
+@media (max-width: 700px) {
+  .clubcover,
+  .clubbody {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .clubcover img {
+    height: 160px;
+  }
+  .clubbody aside {
+    order: 2;
+    margin-top: 18px;
+  }
+  .profile-cover {
+    height: 116px;
+  }
+  .identity {
+    gap: 8px;
+  }
+  .identity .avatar {
+    width: 78px;
+    height: 78px;
+  }
+  .profile-tabs button,
+  .profile-actions button,
+  .session-actions button {
+    font-size: 13px;
+    padding: 10px 5px;
+  }
+  .profile-actions button:first-child {
+    width: 100%;
+  }
+  .profile-editor,
+  .preferences {
+    padding: 18px;
+  }
+  .fieldpair {
+    grid-template-columns: minmax(0, 1fr) 100px;
+  }
+  .edit-face {
+    gap: 8px;
+    font-size: 14px;
+  }
+}

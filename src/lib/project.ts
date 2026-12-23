@@ -34,6 +34,7 @@ export type Post = {
   image?: string;
 };
 export type Message = {
+  announcement?: string;
   id: string;
   sender: string;
   recipient?: string;

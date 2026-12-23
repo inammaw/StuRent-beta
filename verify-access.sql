@@ -7,7 +7,7 @@ select public.enroll('One','');
 insert into public.posts(college_id,author_id,kind,title,body,category) values(public.my_college_id(),auth.uid(),'club','Photography','Photo walk','Art');
 insert into public.private_details values(auth.uid(),'{"bio":"hidden"}');
 insert into public.activity(kind,post,body) select 'comment',id,'first' from public.posts;
-insert into public.messages(college_id,sender_id,club_id,body) select public.my_college_id(),auth.uid(),id,'hello' from public.posts;
+insert into public.messages(college_id,sender_id,club_id,body,announcement) select public.my_college_id(),auth.uid(),id,'hello','Welcome' from public.posts;
 set local request.jwt.claim.sub='00000000-0000-4000-8888-000000000002';
 select public.enroll('Two','');
 do $$begin if exists(select from public.private_details) then raise exception 'private fields exposed';end if; end$$;
@@ -30,6 +30,18 @@ update public.club_members set role='member';
 set local request.jwt.claim.sub='00000000-0000-4000-8888-000000000002';
 insert into public.messages(college_id,sender_id,recipient_id,body) values(public.my_college_id(),auth.uid(),'00000000-0000-4000-8888-000000000001','hi');
 do $$begin if (select count(*) from public.messages)<>2 then raise exception 'membership';end if; end$$;
+do $$begin
+  begin
+    insert into public.messages(college_id,sender_id,club_id,body,announcement)
+    select public.my_college_id(),auth.uid(),id,'test','Member' from public.posts;
+    raise exception 'ordinary member published';
+  exception when insufficient_privilege then null; end;
+end$$;
+set local request.jwt.claim.sub='00000000-0000-4000-8888-000000000001';
+update public.club_members set role='leader';
+set local request.jwt.claim.sub='00000000-0000-4000-8888-000000000002';
+insert into public.messages(college_id,sender_id,club_id,body,announcement)
+select public.my_college_id(),auth.uid(),id,'test','Leader' from public.posts;
 delete from public.club_members where profile_id=auth.uid();
 do $$begin if (select count(*) from public.messages)<>1 then raise exception 'leave';end if; end$$;
 set local request.jwt.claim.sub='00000000-0000-4000-8888-000000000003';

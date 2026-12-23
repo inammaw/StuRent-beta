@@ -190,6 +190,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           ),
           id: m.id,
           sender: m.sender_id,
+          announcement: m.announcement,
           recipient: m.recipient_id,
           club: m.club_id,
           time: Date.parse(m.created_at),
@@ -324,6 +325,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       (
         await db.from("messages").insert({
           sender_id: uid,
+          announcement: b.announcement ? field(b.announcement, 100) : null,
           reply: b.reply || null,
           attachment:
             b.image instanceof File && b.image.size
