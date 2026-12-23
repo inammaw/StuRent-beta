@@ -89,6 +89,8 @@
     file = $state<File>(),
     failed = $state(false),
     maxPrice = $state<number>(),
+    marketMode = $state("Sell & offer"),
+    marketSort = $state("Newest"),
     day = $state(""),
     month = $state(localDate(Date.now()).slice(0, 7)),
     calendar = $state(false),
@@ -664,6 +666,8 @@
   }
   async function publish(form: HTMLFormElement) {
     const body = new FormData(form);
+    const photo = body.get("image");
+    const demoImage = hive?.demo && photo instanceof File && photo.size ? await preview(photo) : undefined;
     const start = body.get("start")
       ? new Date(String(body.get("start"))).getTime()
       : 0;
@@ -687,7 +691,7 @@
       const updated = {
         id: editing?.id || crypto.randomUUID(),
         info: Object.fromEntries(
-          ["price", "condition", "access", "end", "status", "pinned"].map(
+          ["price", "condition", "access", "end", "status", "pinned", "listingType"].map(
             (k) => [k, val(k)],
           ),
         ),
@@ -700,12 +704,28 @@
         created: Date.now(),
         start,
         pic: Number(val("pic")),
+        image: demoImage || editing?.image,
       };
       if (editing)
         v.posts = v.posts.map((p) => (p.id === editing?.id ? updated : p));
       else v.posts.unshift(updated);
     });
     go(kind);
+  }
+  async function requestMarket(p: Post) {
+    if (!hive || p.owner === hive.me) return;
+    if ((hive.requests||[]).some(r=>r.post_id===p.id&&r.requester_id===hive?.me)) return;
+    const note = prompt("Add a short note to the owner (optional)")?.trim();
+    if (note === undefined) return;
+    if (hive.demo) {
+      hive.requests = [...(hive.requests || []), {id:crypto.randomUUID(),post_id:p.id,requester_id:hive.me,note,status:"pending",created_at:new Date().toISOString()}];
+      persist();
+    } else await write(client.from("market_requests").insert({post_id:p.id,requester_id:hive.me,note}));
+  }
+  async function updateMarketRequest(id:string,status:string) {
+    if (!hive) return;
+    if (hive.demo) {hive.requests=(hive.requests||[]).map(r=>r.id===id?{...r,status}:r);persist()}
+    else await write(client.from("market_requests").update({status}).eq("id",id));
   }
   async function remove(p: Post) {
     if (!confirm("Delete this post and any associated club chat?")) return;
@@ -860,10 +880,7 @@
     list.filter(
       (p) =>
         (page !== "Events" || !day || localDate(p.start).startsWith(day)) &&
-        (page !== "Market" ||
-          maxPrice == null ||
-          Number(p.info?.price || p.place.match(/₹(\d+)/)?.[1] || Infinity) <=
-            maxPrice) &&
+        (page !== "Market" || (marketMode === "Buy & request" ? p.info?.listingType === "Wanted" : p.info?.listingType !== "Wanted")) &&
         (filter === "All" ||
           (filter === "Mine"
             ? p.owner === hive?.me ||
@@ -874,7 +891,7 @@
           .join(" ")
           .toLowerCase()
           .includes(query.toLowerCase()),
-    ),
+    ).sort((a,b)=>page!=="Market"?0:marketSort==="Price low to high"?Number(a.info?.price||0)-Number(b.info?.price||0):marketSort==="Price high to low"?Number(b.info?.price||0)-Number(a.info?.price||0):marketSort==="Oldest"?a.created-b.created:b.created-a.created),
   );
   let messages = $derived(hive?.messages || []);
   let unread = $derived(
@@ -1364,13 +1381,11 @@
                 </option>{/each}
             </select>
           </div>
-          {#if page === "Market"}<label>
-              Maximum price in ₹<input
-                type="number"
-                min="0"
-                bind:value={maxPrice}
-              />
-            </label>{/if}
+          {#if page === "Market"}<div class="rail market-controls">
+              <button class={marketMode==="Sell & offer"?"primary":"soft"} onclick={()=>marketMode="Sell & offer"}>Buy or rent</button>
+              <button class={marketMode==="Buy & request"?"primary":"soft"} onclick={()=>marketMode="Buy & request"}>Requests & help</button>
+              <label>Sort <select aria-label="Sort marketplace" bind:value={marketSort}><option>Newest</option><option>Oldest</option><option>Price low to high</option><option>Price high to low</option></select></label>
+            </div>{/if}
           {#if page === "Events"}<div class="rail">
               <button
                 class="soft"
@@ -1420,7 +1435,7 @@
                 {toggle}
                 open={detail}
               />{:else}<p>
-                {query || filter !== "All" || day || maxPrice != null
+                {query || filter !== "All" || day
                   ? "No matches. Try clearing your filters."
                   : page === "Saved"
                     ? "Bookmark a post to see it here."
@@ -1711,15 +1726,15 @@
             maxlength="95"
           />
         </label><label>
-          Category<input
+          Category{#if kind === "Market"}<select name="tag" value={editing?.tag||"Textbooks"}><option>Textbooks</option><option>Stationery</option><option>Electronics</option><option>Rental</option><option>Services</option><option>Help</option><option>Homework</option><option>Assignments</option><option>Research papers</option><option>Other</option></select>{:else}<input
             required
             name="tag"
             value={editing?.tag || ""}
             placeholder="Sports, books, scribes…"
             maxlength="32"
-          />
+          />{/if}
         </label>
-        {#if kind === "Market"}<label>
+        {#if kind === "Market"}<label>Listing type<select name="listingType" value={editing?.info?.listingType||"Selling"}><option>Selling</option><option>Renting</option><option>Service</option><option>Wanted</option></select></label><label>
             Price in ₹ (optional for exchanges)<input
               name="price"
               type="number"
@@ -1805,8 +1820,8 @@
               </option>
             </select>
           </label>{/if}
-        {#if hive?.media}<label>
-            Photo or poster (under 8 MB)<input
+        {#if hive?.media || hive?.demo}<label>
+            {kind === "Market" ? "Product photo" : "Photo or poster"} (under 8 MB)<input
               type="file"
               name="image"
               accept="image/png,image/webp,image/jpeg"
@@ -1855,10 +1870,10 @@
             </button>{/if}
         </div>
         <small>{feedback}</small>
-        {#if p.kind === "Market"}<p>
+        {#if p.kind === "Market"}<div class="market-detail"><span class="tag">{p.info?.listingType||"Selling"} · {p.tag}</span><h3>{p.info?.price ? "₹"+p.info.price : "Contact for terms"}</h3><p>
             {p.info?.condition || ""} · {p.info?.status || "Available"}
-            {p.info?.price ? "· ₹" + p.info.price : ""}
-          </p>{/if}
+          </p>{#if p.owner!==hive?.me}<button class="primary" disabled={p.info?.status === "Sold" || (hive?.requests||[]).some(r=>r.post_id===p.id&&r.requester_id===hive?.me)} onclick={()=>run(()=>requestMarket(p))}>{(hive?.requests||[]).find(r=>r.post_id===p.id&&r.requester_id===hive?.me)?.status|| (p.info?.listingType==="Wanted"?"Offer help":"Request to acquire")}</button>{/if}
+          {#each (hive?.requests||[]).filter(r=>r.post_id===p.id) as r}<div class="market-request">{p.owner===hive?.me?name(r.requester_id):"Your request"} · {r.status}<p>{r.note}</p>{#if r.status==="pending"}<button onclick={()=>run(()=>updateMarketRequest(r.id,p.owner===hive?.me?"accepted":"cancelled"))}>{p.owner===hive?.me?"Accept":"Cancel request"}</button>{#if p.owner===hive?.me}<button onclick={()=>run(()=>updateMarketRequest(r.id,"declined"))}>Decline</button>{/if}{/if}</div>{/each}</div>{/if}
         {#if p.kind === "Events"}<p>
             {p.info?.status || "Scheduled"}
             {p.info?.end

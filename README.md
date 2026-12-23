@@ -41,6 +41,8 @@ select code, expires_at from token cross join issued;
 
 Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
 
+Marketplace listings support product photos when B2 is configured. In demo mode, selected images are stored only in the browser session. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
+
 ## Campus operations
 
 Students can share links from post details. Access still requires membership. Set profiles.official to true in the Supabase dashboard only for college-approved publishers. Only their pinned posts are promoted. Club owners control recruitment and membership, and appointed leaders can remove club messages.

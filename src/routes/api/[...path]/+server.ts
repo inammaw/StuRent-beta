@@ -98,7 +98,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   const folder = college_id + "/" + uid;
   if (action === "state") {
     const offset = Math.max(0, Number(c.req.query("offset")) || 0);
-    const [college, people, posts, messages, activity, ...marks] =
+    const [college, people, posts, messages, activity, requests, ...marks] =
       await Promise.all([
         db.from("colleges").select("name").eq("id", college_id).single(),
         db
@@ -124,6 +124,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           .order("created_at", { ascending: false })
           .order("id")
           .range(offset, offset + 199),
+        db.from("market_requests").select("*").order("created_at", {ascending:false}).range(offset,offset+199),
         ...Object.values(tables).map((t) =>
           db
             .from(t)
@@ -133,7 +134,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
             .range(offset, offset + 199),
         ),
       ]);
-    for (const result of [college, people, posts, messages, activity, ...marks])
+    for (const result of [college, people, posts, messages, activity, requests, ...marks])
       check(result.error);
     const hidden = await db
       .from("private_details")
@@ -158,7 +159,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         })),
       ),
       activity: activity.data,
-      more: [people, posts, messages, activity, ...marks].some(
+      requests: requests.data,
+      more: [people, posts, messages, activity, requests, ...marks].some(
         (r) => r.data?.length === 200,
       ),
       posts: await Promise.all(
@@ -245,6 +247,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     const row = {
       kind,
       info: {
+        listingType: b.listingType,
+        marketCategory: b.marketCategory,
         price: b.price,
         condition: b.condition,
         status: b.status,

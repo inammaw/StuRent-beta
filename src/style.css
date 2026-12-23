@@ -1130,3 +1130,12 @@ blockquote {
   background: #211f1c;
   color: white;
 }
+.market-card{box-shadow:0 8px 26px rgba(30,28,25,.08);transition:transform .2s ease,box-shadow .2s ease}
+.market-card:hover{transform:translateY(-4px);box-shadow:0 16px 35px rgba(30,28,25,.14)}
+.market-card .cover img{object-fit:cover}
+.market-card .copy strong{display:block;font-size:20px;margin:8px 0}
+.market-action{display:block;margin-top:14px;padding:10px 14px;border-radius:12px;background:#ffe272;font-weight:750;text-align:center}
+.market-detail{background:#fff9df;border:1px solid #f2df8c;border-radius:18px;padding:18px;margin:16px 0}
+.market-detail h3{font-size:30px;margin:10px 0}
+.market-request{background:white;border-radius:12px;padding:12px;margin-top:12px}
+.market-controls{justify-content:flex-start}

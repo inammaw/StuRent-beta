@@ -62,6 +62,7 @@ export type Activity = {
   created_at: string;
 };
 export type State = {
+  requests?: {id:string;post_id:string;requester_id:string;note:string;status:string;created_at:string}[];
   privateFields?: Record<string, string>;
   activity?: Activity[];
   more?: boolean;

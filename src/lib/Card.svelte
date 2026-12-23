@@ -37,7 +37,7 @@
   }
 </script>
 
-<article class={post.kind === "Hive" ? "feed" : "card"} {@attach reveal}>
+<article class={post.kind === "Hive" ? "feed" : post.kind === "Market" ? "card market-card" : "card"} {@attach reveal}>
   {#if post.kind === "Hive"}
     <div class="author">
       {#if author?.avatar}<img
@@ -90,7 +90,7 @@
         {#if post.kind === "Market"}<strong>
             {post.info?.price ? "₹" + post.info.price : ""}
             {post.info?.condition || ""} · {post.info?.status || "Available"}
-          </strong>{:else if post.kind === "Clubs"}<strong>
+          </strong><small>{post.info?.listingType||"Selling"} · {author?.name||"Student"}</small><span class="market-action">{post.info?.listingType==="Wanted"?"Offer help":"View item & request"} →</span>{:else if post.kind === "Clubs"}<strong>
             {post.info?.access || "Open"} recruitment
           </strong>{:else if post.info?.status === "Cancelled"}<strong>
             Cancelled
