@@ -62,7 +62,7 @@ let s = {},
   timer,
   busy = false;
 const user = (id) => s.people.find((u) => u.id === id);
-const post = (id) => s.posts.find((p) => p.id === id);
+const post = (id) => s.posts?.find((p) => p.id === id);
 const avatar = (u) =>
   u.photo
     ? '<img class="avatar" src="/' + u.photo + '.webp" alt="">'
@@ -85,7 +85,7 @@ function notice(msg) {
   clearTimeout(timer);
   timer = setTimeout(() => ($("#toast").textContent = ""), 3300);
 }
-async function request(path = "state", data) {
+async function request(path = "state", data, signal) {
   if (path === "demo") data = { offset: new Date().getTimezoneOffset() };
   const r = await fetch(
     "/api/" + path,
@@ -94,22 +94,28 @@ async function request(path = "state", data) {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
+          signal,
         }
-      : {},
+      : { signal },
   );
   const result = await r.json();
   if (!r.ok) throw Error(result.error);
   return result;
 }
-function modal(title, body) {
+function modal(title, body, art = "") {
+  dialog.classList.toggle("auth-dialog", Boolean(art));
+  dialog.setAttribute("aria-labelledby", "dialog-title");
   dialog.innerHTML =
-    '<div class="row"><h2>' +
+    art +
+    (art ? '<div class="auth-content">' : "") +
+    '<div class="row"><h2 id="dialog-title">' +
     esc(title) +
     "</h2>" +
     btn("close", icon("X"), "circle", "Close") +
     "</div>" +
     body +
-    '<div role="alert"></div>';
+    '<div role="alert"></div>' +
+    (art ? "</div>" : "");
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -118,10 +124,14 @@ function header() {
   $("header").innerHTML =
     '<div class="bar">' +
     btn("page Hive", '<span class="logo">✿<i>•‿•</i></span>StuRent', "brand") +
-    "<nav>" +
+    '<nav aria-label="Campus navigation">' +
     Object.keys(nav)
-      .map((k) =>
-        btn("page " + k, icon(nav[k]) + names[k], page === k ? "active" : ""),
+      .map(
+        (k) =>
+          '<button type="button" data-do="page ' + k + '"' +
+          (page === k ? ' class="active" aria-current="page"' : "") +
+          '><span class="tab-pill" aria-hidden="true"></span>' +
+          icon(nav[k]) + names[k] + "</button>",
       )
       .join("") +
     '</nav><div class="tools">' +
@@ -297,11 +307,21 @@ function render() {
   if (!s.me) {
     $("header").innerHTML = "";
     main.innerHTML =
-      '<section class="hero"><div><h1>StuRent</h1><p>Join your college hive.</p>' +
+      '<section class="welcome" aria-labelledby="welcome-title">' +
+      '<div class="welcome-copy">' +
+      '<p class="brand"><span class="logo" aria-hidden="true">✿<i>•‿•</i></span>StuRent</p>' +
+      '<h1 id="welcome-title">Find your<br><em>campus hive.</em></h1>' +
+      '<p class="welcome-intro">Make plans, meet people, and find what you need for college.</p>' +
+      '<div class="welcome-actions">' +
       btn("login", "Sign in", "primary") +
       btn("register", "Join with invite", "soft") +
-      btn("demo", "Try demo") +
-      '</div><img src="/bee.svg" alt=""></section>';
+      '</div><div class="welcome-demo">' +
+      btn("demo", "Try demo" + icon("ArrowRight")) +
+      '</div></div><div class="welcome-art"><img src="/bee.svg" alt="" width="520" height="250"></div>' +
+      '</section><ul class="welcome-features" aria-label="On StuRent">' +
+      '<li>' + icon("CalendarDays") + 'Campus events</li>' +
+      '<li>' + icon("Users") + 'Student clubs</li>' +
+      '<li>' + icon("Store") + 'Marketplace</li></ul>';
     return;
   }
   header();
@@ -509,7 +529,7 @@ function inbox() {
       .join("") +
     "</section>";
 }
-const input = (label, name, type = "text", limit = 95) =>
+const input = (label, name, type = "text", limit = 95, autocomplete = "") =>
   "<label>" +
   label +
   '<input name="' +
@@ -518,9 +538,32 @@ const input = (label, name, type = "text", limit = 95) =>
   type +
   '" maxlength="' +
   limit +
+  (autocomplete ? '" autocomplete="' + autocomplete : "") +
   '" required></label>';
 const submit = (label) =>
   '<button class="primary">' + label + "</button></form>";
+function authForm(mode) {
+  const joining = mode === "register";
+  modal(
+    joining ? "Join your college" : "Sign in",
+    '<form id="' + mode + '">' +
+      (joining
+        ? input("College invitation code", "invite") +
+          input("Name", "name", "text", 48, "name")
+        : "") +
+      input("Email", "email", "email", 180, "username") +
+      input(
+        joining ? "Password (12+ characters)" : "Password",
+        "password", "password", 200, joining ? "new-password" : "current-password",
+      ) +
+      submit(joining ? "Join hive" : "Sign in") +
+      '<div class="auth-switch">' +
+      btn(joining ? "login" : "register", joining ? "Already have an account? Sign in" : "Have an invite? Join your college") +
+      "</div>",
+    '<div class="auth-art"><span>StuRent</span><img src="/bee.svg" alt="" width="520" height="250"></div>',
+  );
+  dialog.querySelector("input").focus();
+}
 function compose(k) {
   modal(
     createNames[k],
@@ -545,7 +588,12 @@ function compose(k) {
       submit("Publish"),
   );
 }
+let pageAnimation;
 function go(k, target = null) {
+  const previous = page;
+  const activeTab = $("nav .active");
+  const previousTab = activeTab?.getBoundingClientRect();
+  const restoreTabFocus = document.activeElement === activeTab && !!activeTab;
   dialog.close();
   page = k;
   chat = target;
@@ -553,6 +601,34 @@ function go(k, target = null) {
   filter = "All";
   render();
   scrollTo(0, 0);
+  const nextTab = $("nav .active");
+  if (restoreTabFocus) nextTab?.focus({ preventScroll: true });
+  if (previous === k || matchMedia("(prefers-reduced-motion: reduce)").matches)
+    return;
+
+  const tabs = Object.keys(nav);
+  const direction = tabs.includes(previous) && tabs.includes(k)
+    ? Math.sign(tabs.indexOf(k) - tabs.indexOf(previous))
+    : 0;
+  pageAnimation?.cancel();
+  pageAnimation = main.animate(
+    [
+      { opacity: 0, transform: `translate(${direction * 12}px, 4px)` },
+      { opacity: 1, transform: "translate(0, 0)" },
+    ],
+    { duration: 230, easing: "cubic-bezier(.2,.75,.25,1)" },
+  );
+  if (previousTab && nextTab) {
+    const pill = nextTab.querySelector(".tab-pill");
+    const next = nextTab.getBoundingClientRect();
+    pill.animate(
+      [
+        { transform: `translateX(${previousTab.left - next.left}px) scaleX(${previousTab.width / next.width})` },
+        { transform: "none" },
+      ],
+      { duration: 260, easing: "cubic-bezier(.2,.75,.25,1)" },
+    );
+  }
 }
 async function act(cmd, id) {
   const n = Number(id),
@@ -576,19 +652,7 @@ async function act(cmd, id) {
         btn("logout", "Sign out", "thread"),
     );
   if (cmd === "register" || cmd === "login")
-    return modal(
-      cmd === "register" ? "Join your college" : "Sign in",
-      '<form id="' +
-        cmd +
-        '">' +
-        (cmd === "register"
-          ? input("Single-use college invitation", "invite") +
-            input("Name", "name", "text", 48)
-          : "") +
-        input("Email", "email", "email", 180) +
-        input("Password (12+ characters)", "password", "password", 200) +
-        submit(cmd === "register" ? "Join hive" : "Sign in"),
-    );
+    return authForm(cmd);
   if (cmd === "demo" || cmd === "logout") {
     s = await request(cmd, {});
     localStorage.setItem("visited", "1");
@@ -653,6 +717,21 @@ document.onsubmit = (e) => {
   const f = e.target,
     b = Object.fromEntries(new FormData(f));
   perform(async () => {
+    if (f.id === "login" || f.id === "register") {
+      const button = f.querySelector("button");
+      const label = button.textContent;
+      dialog.querySelector('[role="alert"]').textContent = "";
+      button.disabled = true;
+      button.textContent = f.id === "login" ? "Signing in…" : "Joining your hive…";
+      try {
+        s = await request(f.id, b);
+        go("Hive");
+      } finally {
+        button.disabled = false;
+        button.textContent = label;
+      }
+      return;
+    }
     if (f.id === "message") {
       s = await request("message", { ...chat, ...b });
       f.reset();
@@ -666,16 +745,22 @@ document.onsubmit = (e) => {
     go(f.id === "post" ? b.kind : "Hive");
   });
 };
-perform(async () => {
-  s = await request();
+async function start() {
+  const signal = AbortSignal.timeout(12000);
+  s = await request("state", undefined, signal);
   if (!s.me && !localStorage.getItem("visited")) {
     try {
-      s = await request("demo", {});
+      s = await request("demo", {}, signal);
     } catch {
       notice("Sign in with your college account");
     }
   }
   render();
+}
+start().catch(() => {
+  $(".startup-progress").hidden = true;
+  $(".startup-status").textContent = "We couldn’t open your hive. Check your connection and try again.";
+  $(".startup-retry").hidden = false;
 });
 setInterval(async () => {
   if (document.hidden || busy || !s.me) return;

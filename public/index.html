@@ -26,11 +26,17 @@
   <body>
     <header></header>
     <main>
-      <h1>StuRent</h1>
-      <p>
-        Discover upcoming college events, connect with student clubs, and trade
-        textbooks and stationery in your college hive.
-      </p>
+      <section class="startup" aria-labelledby="startup-title">
+        <div class="startup-art">
+          <img src="/bee.svg" alt="" width="520" height="250" />
+        </div>
+        <h1 id="startup-title">StuRent</h1>
+        <p>Events, clubs and student exchanges in your college hive.</p>
+        <div class="startup-progress" aria-hidden="true"><span></span></div>
+        <p class="startup-status" role="status">Opening your hive…</p>
+        <a class="startup-retry" href="/" hidden>Try again</a>
+      </section>
+      <noscript><p>Enable JavaScript to open your StuRent hive.</p></noscript>
     </main>
     <dialog></dialog>
     <div id="toast" role="status"></div>
