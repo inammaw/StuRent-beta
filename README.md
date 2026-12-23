@@ -41,6 +41,14 @@ select code, expires_at from token cross join issued;
 
 Create a private R2 bucket and a bucket-scoped object read/write token. Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the server environment and restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout.
 
+## Campus operations
+
+Students can share links from post details. Access still requires membership. Set profiles.official to true in the Supabase dashboard only for college-approved publishers. Only their pinned posts are promoted. Club owners control recruitment and membership, and appointed leaders can remove club messages.
+
+Review reports as an administrator in the Supabase dashboard by filtering public.activity on kind = 'report'. Reports are private to the submitting student and database administrators. Blocking stops direct messages in both directions. It does not remove a student's contributions to shared clubs.
+
+Set the site root and the password recovery redirect ending in /?recover=1 in Supabase Auth. Event reminders appear in the app during the half hour before the start. Download the calendar file for an external alarm. Events without an end time export with a one-hour duration.
+
 ## Tests
 
 Run npm test with Python Playwright and /usr/bin/chromium installed. Ports 3062 and 3066 must be available. Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.

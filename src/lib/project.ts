@@ -1,5 +1,6 @@
 export const url =
-  import.meta.env.VITE_SUPABASE_URL || "https://fflzxjtlrknrpyxndvfk.supabase.co";
+  import.meta.env.VITE_SUPABASE_URL ||
+  "https://fflzxjtlrknrpyxndvfk.supabase.co";
 export const key =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   "sb_publishable_2xClmLuSsQXLnMAqLeeZSw_ywQcb-5i";
@@ -10,8 +11,16 @@ export const sections = {
   Market: "market",
 } as const;
 export type Section = keyof typeof sections;
-export type Person = { id: string; name: string; photo?: number };
+export type Person = {
+  id: string;
+  name: string;
+  photo?: number;
+  avatar?: string;
+  official?: boolean;
+  details?: Record<string, string>;
+};
 export type Post = {
+  info?: Record<string, string>;
   id: string;
   owner: string;
   kind: Section;
@@ -31,10 +40,31 @@ export type Message = {
   club?: string;
   time: number;
   seen: boolean;
+  image?: string;
+  reply?: string;
   body: string;
 };
-export type Mark = { uid: string; post: string; kind: string };
+export type Mark = {
+  role?: string;
+  time?: number;
+  uid: string;
+  post: string;
+  kind: string;
+};
+export type Activity = {
+  parent?: string;
+  id: string;
+  actor: string;
+  target?: string;
+  post?: string;
+  kind: string;
+  body: string;
+  created_at: string;
+};
 export type State = {
+  privateFields?: Record<string, string>;
+  activity?: Activity[];
+  more?: boolean;
   me: string;
   hive: string;
   demo: boolean;

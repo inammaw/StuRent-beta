@@ -3,7 +3,12 @@ import { HTTPException } from "hono/http-exception";
 import { bodyLimit } from "hono/body-limit";
 import { createClient } from "@supabase/supabase-js";
 import { url, key, sections, type Section } from "../../../lib/project";
-import { enabled, readImage, removeImage, upload } from "../../../lib/server/media";
+import {
+  enabled,
+  readImage,
+  removeImage,
+  upload,
+} from "../../../lib/server/media";
 import type { RequestHandler } from "./$types";
 const api = new Hono().basePath("/api");
 const tables = {
@@ -66,7 +71,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   const writing = c.req.method === "POST";
   if (!writing && action !== "state") reject("Unknown action", 404);
   const b: Record<string, unknown> = writing
-    ? action === "post"
+    ? ["post", "profile", "message"].includes(action)
       ? Object.fromEntries(await c.req.formData())
       : await c.req.json<Record<string, unknown>>()
     : {};
@@ -92,34 +97,75 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   const college_id = profile.data.college_id;
   const folder = college_id + "/" + uid;
   if (action === "state") {
-    const [college, people, posts, messages, ...marks] = await Promise.all([
-      db.from("colleges").select("name").eq("id", college_id).single(),
-      db.from("profiles").select("id,name:display_name"),
-      db
-        .from("posts")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(500),
-      db
-        .from("messages")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(500),
-      ...Object.values(tables).map((t) => db.from(t).select("*")),
-    ]);
-    for (const result of [college, people, posts, messages, ...marks])
+    const offset = Math.max(0, Number(c.req.query("offset")) || 0);
+    const [college, people, posts, messages, activity, ...marks] =
+      await Promise.all([
+        db.from("colleges").select("name").eq("id", college_id).single(),
+        db
+          .from("profiles")
+          .select("id,name:display_name,details,official,avatar_path")
+          .order("id")
+          .range(offset, offset + 199),
+        db
+          .from("posts")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 199),
+        db
+          .from("messages")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 199),
+        db
+          .from("activity")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 199),
+        ...Object.values(tables).map((t) =>
+          db
+            .from(t)
+            .select("*")
+            .order(t === "club_members" ? "club_id" : "post_id")
+            .order("profile_id")
+            .range(offset, offset + 199),
+        ),
+      ]);
+    for (const result of [college, people, posts, messages, activity, ...marks])
       check(result.error);
+    const hidden = await db
+      .from("private_details")
+      .select("fields")
+      .eq("profile_id", uid)
+      .maybeSingle();
+    check(hidden.error);
     return c.json({
+      privateFields: hidden.data?.fields || {},
       me: uid,
       hive: college.data?.name,
       demo: false,
       media: enabled,
       seen: Date.parse(profile.data.seen_at) || 0,
-      people: people.data,
+      people: await Promise.all(
+        (people.data || []).map(async (p) => ({
+          ...p,
+          avatar: await readImage(
+            p.avatar_path,
+            college_id + "/" + p.id + "/avatars",
+          ),
+        })),
+      ),
+      activity: activity.data,
+      more: [people, posts, messages, activity, ...marks].some(
+        (r) => r.data?.length === 200,
+      ),
       posts: await Promise.all(
         (posts.data || []).map(async (p) => ({
           id: p.id,
           owner: p.author_id,
+          info: p.info,
           kind: Object.keys(sections).find(
             (k) => sections[k as Section] === p.kind,
           ),
@@ -133,9 +179,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           image: await readImage(p.image_path, college_id + "/" + p.author_id),
         })),
       ),
-      messages: (messages.data || [])
-        .reverse()
-        .map((m) => ({
+      messages: await Promise.all(
+        (messages.data || []).reverse().map(async (m) => ({
+          reply: m.reply,
+          image: await readImage(
+            m.attachment,
+            college_id + "/" + m.sender_id + "/chat",
+          ),
           id: m.id,
           sender: m.sender_id,
           recipient: m.recipient_id,
@@ -144,16 +194,48 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           body: m.body,
           seen: !!m.seen_at,
         })),
+      ),
       marks: marks.flatMap((result, i) =>
         (result.data || []).map((m) => ({
           uid: m.profile_id,
           post: m.post_id || m.club_id,
-          kind: Object.keys(tables)[i],
+          kind: m.role === "pending" ? "pending" : Object.keys(tables)[i],
+          role: m.role,
+          time: Date.parse(m.created_at || m.joined_at),
         })),
       ),
     });
   }
-  if (action === "post") {
+  if (action === "profile") {
+    const details: Record<string, string> = {},
+      fields: Record<string, string> = {};
+    for (const k of ["bio", "course", "interests"]) {
+      const value =
+        typeof b[k] === "string" ? String(b[k]).trim().slice(0, 200) : "";
+      if (b[k + "Private"]) fields[k] = value;
+      else details[k] = value;
+    }
+    const avatar_path =
+      b.image instanceof File && b.image.size
+        ? await upload(b.image, folder + "/avatars")
+        : undefined;
+    check(
+      (
+        await db
+          .from("profiles")
+          .update({
+            display_name: field(b.name, 48),
+            avatar_path,
+            details,
+          })
+          .eq("id", uid)
+      ).error,
+    );
+    check(
+      (await db.from("private_details").upsert({ profile_id: uid, fields }))
+        .error,
+    );
+  } else if (action === "post") {
     if (typeof b.kind !== "string" || !Object.hasOwn(sections, b.kind))
       reject("Select a section");
     const kind = sections[b.kind as Section];
@@ -162,6 +244,14 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       reject("Choose a future time.");
     const row = {
       kind,
+      info: {
+        price: b.price,
+        condition: b.condition,
+        status: b.status,
+        access: b.access,
+        end: b.end,
+        pinned: b.pinned,
+      },
       author_id: uid,
       college_id,
       title: field(b.title, 95),
@@ -176,7 +266,23 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         : String(
             [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
           );
-    const result = await db.from("posts").insert({ ...row, image_path });
+    const { author_id, kind: section, college_id: campus, ...editable } = row;
+    const result = b.edit
+      ? await db
+          .from("posts")
+          .update({
+            ...editable,
+            image_path:
+              (b.image instanceof File && b.image.size) || b.coverChanged
+                ? image_path
+                : undefined,
+          })
+          .eq("id", field(b.edit, 36))
+          .eq("author_id", uid)
+          .eq("kind", kind)
+          .select("id")
+          .single()
+      : await db.from("posts").insert({ ...row, image_path });
     if (result.error) {
       await removeImage(image_path, folder);
       check(result.error);
@@ -190,7 +296,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       [b.kind === "join" ? "club_id" : "post_id"]: field(b.post, 36),
     };
     const result = await (b.active
-      ? db.from(table).insert(row)
+      ? db
+          .from(table)
+          .insert(
+            b.pending && table === "club_members"
+              ? { ...row, role: "pending" }
+              : row,
+          )
       : db.from(table).delete().match(row));
     if (result.error?.code !== "23505") check(result.error);
   } else if (action === "delete") {
@@ -206,15 +318,18 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   } else if (action === "message") {
     check(
       (
-        await db
-          .from("messages")
-          .insert({
-            sender_id: uid,
-            college_id,
-            recipient_id: b.peer || null,
-            club_id: b.post || null,
-            body: field(b.body, 1400),
-          })
+        await db.from("messages").insert({
+          sender_id: uid,
+          reply: b.reply || null,
+          attachment:
+            b.image instanceof File && b.image.size
+              ? await upload(b.image, folder + "/chat")
+              : null,
+          college_id,
+          recipient_id: b.peer || null,
+          club_id: b.post || null,
+          body: field(b.body, 1400),
+        })
       ).error,
     );
   } else if (action === "read") {

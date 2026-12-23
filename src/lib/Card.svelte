@@ -40,7 +40,11 @@
 <article class={post.kind === "Hive" ? "feed" : "card"} {@attach reveal}>
   {#if post.kind === "Hive"}
     <div class="author">
-      {#if author?.photo}<img
+      {#if author?.avatar}<img
+          class="avatar"
+          src={author.avatar}
+          alt=""
+        />{:else if author?.photo}<img
           class="avatar"
           src="/{author.photo}.webp"
           alt=""
@@ -51,6 +55,9 @@
         </small>
       </div>
     </div>
+    {#if author?.official && post.info?.pinned}<strong>
+        📌 Official announcement
+      </strong>{/if}
     <h3>{post.title}</h3>
     <p>{post.body}</p>
     {#if post.image}<img
@@ -80,13 +87,23 @@
       <div class="copy">
         <span class="tag t{post.pic}">{post.tag}</span>
         <h3>{post.title}</h3>
+        {#if post.kind === "Market"}<strong>
+            {post.info?.price ? "₹" + post.info.price : ""}
+            {post.info?.condition || ""} · {post.info?.status || "Available"}
+          </strong>{:else if post.kind === "Clubs"}<strong>
+            {post.info?.access || "Open"} recruitment
+          </strong>{:else if post.info?.status === "Cancelled"}<strong>
+            Cancelled
+          </strong>{/if}
         <div class="meta">
           {#if post.start}<Clock />{date.toLocaleTimeString("en-US", {
               hour: "numeric",
               minute: "2-digit",
             })}<i></i>
           {:else if post.kind === "Clubs"}<Users />{1 +
-              marks.filter((m) => m.kind === "join").length} members<i></i>{/if}
+              marks.filter((m) => m.kind === "join").length}
+            {marks.some((m) => m.kind === "join") ? "members" : "member"}<i
+            ></i>{/if}
           {#if post.kind !== "Market"}<MapPin />{/if}{post.place}
         </div>
       </div>
