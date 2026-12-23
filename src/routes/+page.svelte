@@ -89,7 +89,7 @@
     file = $state<File>(),
     failed = $state(false),
     maxPrice = $state<number>(),
-    marketMode = $state("Sell & offer"),
+    marketMode = $state("Buy"),
     marketSort = $state("Newest"),
     day = $state(""),
     month = $state(localDate(Date.now()).slice(0, 7)),
@@ -710,6 +710,7 @@
         v.posts = v.posts.map((p) => (p.id === editing?.id ? updated : p));
       else v.posts.unshift(updated);
     });
+    if (kind === "Market") marketMode = "Sell";
     go(kind);
   }
   async function requestMarket(p: Post) {
@@ -880,7 +881,7 @@
     list.filter(
       (p) =>
         (page !== "Events" || !day || localDate(p.start).startsWith(day)) &&
-        (page !== "Market" || (marketMode === "Buy & request" ? p.info?.listingType === "Wanted" : p.info?.listingType !== "Wanted")) &&
+        (page !== "Market" || (marketMode === "Sell" ? p.owner === hive?.me : p.owner !== hive?.me && p.info?.listingType !== "Wanted")) &&
         (filter === "All" ||
           (filter === "Mine"
             ? p.owner === hive?.me ||
@@ -1381,11 +1382,12 @@
                 </option>{/each}
             </select>
           </div>
-          {#if page === "Market"}<div class="rail market-controls">
-              <button class={marketMode==="Sell & offer"?"primary":"soft"} onclick={()=>marketMode="Sell & offer"}>Buy or rent</button>
-              <button class={marketMode==="Buy & request"?"primary":"soft"} onclick={()=>marketMode="Buy & request"}>Requests & help</button>
+          {#if page === "Market"}<div class="rail market-controls" aria-label="Marketplace tabs">
+              <button class={marketMode==="Buy"?"primary":"soft"} onclick={()=>marketMode="Buy"}>Buy</button>
+              <button class={marketMode==="Sell"?"primary":"soft"} onclick={()=>marketMode="Sell"}>Sell</button>
               <label>Sort <select aria-label="Sort marketplace" bind:value={marketSort}><option>Newest</option><option>Oldest</option><option>Price low to high</option><option>Price high to low</option></select></label>
             </div>{/if}
+          {#if page === "Market"}<p class="market-caption">{marketMode === "Buy" ? "Find textbooks, rentals, services and help from students around your campus." : "Manage the items, rentals and services you are offering to your campus."}</p>{/if}
           {#if page === "Events"}<div class="rail">
               <button
                 class="soft"
