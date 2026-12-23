@@ -8,18 +8,18 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
 import { HTTPException } from "hono/http-exception";
-const Bucket = env.R2_BUCKET;
+const Bucket = env.B2_BUCKET;
+const Endpoint = env.B2_ENDPOINT || "https://s3.eu-central-003.backblazeb2.com";
 const storage =
   Bucket &&
-  env.R2_ACCOUNT_ID &&
-  env.R2_ACCESS_KEY_ID &&
-  env.R2_SECRET_ACCESS_KEY
+  env.B2_KEY_ID &&
+  env.B2_APPLICATION_KEY
     ? new S3Client({
-        region: "auto",
-        endpoint: "https://" + env.R2_ACCOUNT_ID + ".r2.cloudflarestorage.com",
+        region: env.B2_REGION || "eu-central-003",
+        endpoint: Endpoint,
         credentials: {
-          accessKeyId: env.R2_ACCESS_KEY_ID,
-          secretAccessKey: env.R2_SECRET_ACCESS_KEY,
+          accessKeyId: env.B2_KEY_ID,
+          secretAccessKey: env.B2_APPLICATION_KEY,
         },
       })
     : null;

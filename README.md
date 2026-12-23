@@ -1,6 +1,6 @@
 # StuRent
 
-A college feed, event calendar with RSVPs, club directory with member chats, student marketplace and direct messages. SvelteKit and Tailwind serve the web app. Hono runs in the same Node process. Supabase provides email authentication, PostgreSQL and Realtime. Sharp prepares images for a private Cloudflare R2 bucket.
+A college feed, event calendar with RSVPs, club directory with member chats, student marketplace and direct messages. SvelteKit and Tailwind serve the web app. Hono runs in the same Node process. Supabase provides email authentication, PostgreSQL and Realtime. Sharp prepares images for a private Backblaze B2 bucket through its S3-compatible API.
 
 ## Run
 
@@ -39,7 +39,7 @@ select code, expires_at from token cross join issued;
 
 ## Media
 
-Create a private R2 bucket and a bucket-scoped object read/write token. Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the server environment and restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout.
+Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
 
 ## Campus operations
 

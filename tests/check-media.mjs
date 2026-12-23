@@ -1,7 +1,7 @@
 import {S3Client} from '@aws-sdk/client-s3'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-Object.assign(process.env,{R2_ACCOUNT_ID:'fixture',R2_BUCKET:'fixture',R2_ACCESS_KEY_ID:'mock',R2_SECRET_ACCESS_KEY:'mock',PORT:'3066',HOST:'127.0.0.1',ORIGIN:'http://127.0.0.1:3066'})
+Object.assign(process.env,{B2_ENDPOINT:'https://s3.eu-central-003.backblazeb2.com',B2_REGION:'eu-central-003',B2_BUCKET:'fixture',B2_KEY_ID:'mock',B2_APPLICATION_KEY:'mock',PORT:'3066',HOST:'127.0.0.1',ORIGIN:'http://127.0.0.1:3066'})
 const raw=global.fetch
 let stored,row
 S3Client.prototype.send=async cmd=>{stored=cmd.input;return {}}
