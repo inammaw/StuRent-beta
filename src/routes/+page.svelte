@@ -209,11 +209,32 @@
     enrolling = false;
     go("Hive");
   }
-  async function authenticate(form: HTMLFormElement) {
+  async function socialLogin(provider: 'google' | 'apple' | 'azure') {
+    const settings = await fetch(url + '/auth/v1/settings', { headers: { apikey: key } });
+    if (!settings.ok) throw Error('Unable to check sign-in availability. Please retry.');
+    const config = await settings.json();
+    if (!config.external?.[provider]) throw Error('This sign-in method is not available yet. Please use email.');
+    const { error } = await client.auth.signInWithOAuth({
+      provider,
+      options: { redirectTo: location.origin + '/', scopes: provider === 'azure' ? 'email' : undefined },
+    });
+    if (error) throw error;
+  }
+  async function authenticate(form: HTMLFormElement, magic = false) {
     const values = Object.fromEntries(new FormData(form)) as Record<
       string,
       string
     >;
+    if (magic) {
+      const email = form.elements.namedItem('email') as HTMLInputElement;
+      if (!email.reportValidity()) return;
+      const { error } = await client.auth.signInWithOtp({
+        email: values.email.trim(), options: { emailRedirectTo: location.origin + '/' },
+      });
+      if (error) throw error;
+      feedback = 'Check your email for a sign-in link. You can close this window.';
+      return;
+    }
     if (mode === "enroll") {
       await api("enroll", { name: values.name, invite: values.invite });
       await connect();
@@ -251,7 +272,13 @@
       client = createClient(url, key);
       const {
         data: { session },
+        error: sessionError,
       } = await client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (new URLSearchParams(location.hash.slice(1)).has('error')) {
+        history.replaceState(null, '', location.pathname);
+        throw Error('Sign-in was cancelled or could not be completed. Please try again.');
+      }
       const listener = client.auth.onAuthStateChange((event, session) => {
         if (
           event === "SIGNED_OUT" ||
@@ -739,7 +766,7 @@
       </div>
       {#key mode}<form
           onsubmit={preventDefault((e) =>
-            run(() => authenticate(e.currentTarget as HTMLFormElement)),
+            run(() => authenticate(e.currentTarget as HTMLFormElement, ((e as SubmitEvent).submitter as HTMLButtonElement)?.value === 'magic')),
           )}
         >
           {#if mode === "enroll"}<label>
@@ -780,7 +807,15 @@
                   ? "Create account"
                   : "Join hive"}
           </button>
+          {#if mode !== 'enroll'}<button class="soft mt-3" value="magic" formnovalidate disabled={busy}>Email me a sign-in link</button>{/if}
         </form>{/key}
+      {#if mode !== 'enroll'}
+        <div class="grid gap-2 my-4" aria-label="Other sign-in methods">
+          <button class="soft" disabled={busy} onclick={() => run(() => socialLogin('google'))}>Continue with Google</button>
+          <button class="soft" disabled={busy} onclick={() => run(() => socialLogin('apple'))}>Continue with Apple</button>
+          <button class="soft" disabled={busy} onclick={() => run(() => socialLogin('azure'))}>Continue with Microsoft</button>
+        </div>
+      {/if}
       {#if mode !== "enroll"}<button
           class="auth-switch"
           onclick={() => show(mode === "login" ? "register" : "login")}

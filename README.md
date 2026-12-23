@@ -16,7 +16,7 @@ Open http://localhost:3000. For development use npm run dev. The first visit ope
 
 The included project defaults point at the existing StuRent Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
 
-Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. Google and Apple login are not included.
+Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email magic-link configuration.
 
 As a database administrator, replace the example name and domain below with a verified student-only domain. Use NULL for invite-only enrollment. Never approve a shared consumer email domain.
 
