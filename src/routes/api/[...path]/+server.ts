@@ -1,0 +1,250 @@
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { bodyLimit } from "hono/body-limit";
+import { createClient } from "@supabase/supabase-js";
+import { url, key, sections, type Section } from "../../../lib/project";
+import { enabled, readImage, removeImage, upload } from "../../../lib/server/media";
+import type { RequestHandler } from "./$types";
+const api = new Hono().basePath("/api");
+const tables = {
+  save: "post_saves",
+  like: "likes",
+  join: "club_members",
+  going: "event_rsvps",
+} as const;
+function reject(
+  message: string,
+  status: 400 | 401 | 403 | 404 | 409 = 400,
+): never {
+  throw new HTTPException(status, { message });
+}
+function check(error: { message: string } | null) {
+  if (error)
+    reject(
+      "Could not complete this action. Check your membership and try again.",
+    );
+}
+function field(v: unknown, length: number) {
+  if (typeof v !== "string" || !v.trim() || v.length > length)
+    reject("Check the form fields.");
+  return v.trim();
+}
+api.use(
+  "*",
+  bodyLimit({
+    maxSize: 8 * 1024 * 1024,
+    onError: (c) =>
+      c.json({ error: "Choose a smaller image (under 8 MB)." }, 413),
+  }),
+);
+api.onError((err, c) =>
+  c.json(
+    {
+      error:
+        err instanceof HTTPException
+          ? err.message
+          : "Service unavailable. Please retry.",
+    },
+    err instanceof HTTPException ? err.status : 503,
+  ),
+);
+api.on(["GET", "POST"], "/:action", async (c) => {
+  const auth = c.req.header("authorization");
+  if (!auth?.startsWith("Bearer ")) reject("Please sign in.", 401);
+  const token = auth.slice(7);
+  const db = createClient(url, key, {
+    global: { headers: { Authorization: auth } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const {
+    data: { user },
+    error,
+  } = await db.auth.getUser(token);
+  if (error || !user) reject("Please sign in again.", 401);
+  const uid = user.id;
+  const action = c.req.param("action");
+  const writing = c.req.method === "POST";
+  if (!writing && action !== "state") reject("Unknown action", 404);
+  const b: Record<string, unknown> = writing
+    ? action === "post"
+      ? Object.fromEntries(await c.req.formData())
+      : await c.req.json<Record<string, unknown>>()
+    : {};
+  if (!b || typeof b !== "object") reject("Invalid form");
+  if (action === "enroll") {
+    const { error } = await db.rpc("enroll", {
+      student: field(b.name, 48),
+      code: b.invite || "",
+    });
+    if (error)
+      reject(
+        "Verify your email and use a valid invitation or approved college domain.",
+      );
+    return c.json({ ok: true });
+  }
+  const profile = await db
+    .from("profiles")
+    .select("college_id,seen_at")
+    .eq("id", uid)
+    .maybeSingle();
+  check(profile.error);
+  if (!profile.data) return c.json({ enroll: true });
+  const college_id = profile.data.college_id;
+  const folder = college_id + "/" + uid;
+  if (action === "state") {
+    const [college, people, posts, messages, ...marks] = await Promise.all([
+      db.from("colleges").select("name").eq("id", college_id).single(),
+      db.from("profiles").select("id,name:display_name"),
+      db
+        .from("posts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      db
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(500),
+      ...Object.values(tables).map((t) => db.from(t).select("*")),
+    ]);
+    for (const result of [college, people, posts, messages, ...marks])
+      check(result.error);
+    return c.json({
+      me: uid,
+      hive: college.data?.name,
+      demo: false,
+      media: enabled,
+      seen: Date.parse(profile.data.seen_at) || 0,
+      people: people.data,
+      posts: await Promise.all(
+        (posts.data || []).map(async (p) => ({
+          id: p.id,
+          owner: p.author_id,
+          kind: Object.keys(sections).find(
+            (k) => sections[k as Section] === p.kind,
+          ),
+          title: p.title,
+          body: p.body,
+          tag: p.category,
+          place: p.location || "",
+          start: Date.parse(p.starts_at) || 0,
+          created: Date.parse(p.created_at),
+          pic: Number(p.image_path) || 0,
+          image: await readImage(p.image_path, college_id + "/" + p.author_id),
+        })),
+      ),
+      messages: (messages.data || [])
+        .reverse()
+        .map((m) => ({
+          id: m.id,
+          sender: m.sender_id,
+          recipient: m.recipient_id,
+          club: m.club_id,
+          time: Date.parse(m.created_at),
+          body: m.body,
+          seen: !!m.seen_at,
+        })),
+      marks: marks.flatMap((result, i) =>
+        (result.data || []).map((m) => ({
+          uid: m.profile_id,
+          post: m.post_id || m.club_id,
+          kind: Object.keys(tables)[i],
+        })),
+      ),
+    });
+  }
+  if (action === "post") {
+    if (typeof b.kind !== "string" || !Object.hasOwn(sections, b.kind))
+      reject("Select a section");
+    const kind = sections[b.kind as Section];
+    const starts_at = kind === "event" ? field(b.start, 40) : null;
+    if (starts_at && !(Date.parse(starts_at) > Date.now()))
+      reject("Choose a future time.");
+    const row = {
+      kind,
+      author_id: uid,
+      college_id,
+      title: field(b.title, 95),
+      body: field(b.body, 1800),
+      category: field(b.tag, 32),
+      location: kind === "hive" ? null : field(b.place, 100),
+      starts_at,
+    };
+    const image_path =
+      b.image instanceof File && b.image.size
+        ? await upload(b.image, folder)
+        : String(
+            [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
+          );
+    const result = await db.from("posts").insert({ ...row, image_path });
+    if (result.error) {
+      await removeImage(image_path, folder);
+      check(result.error);
+    }
+  } else if (action === "mark") {
+    if (typeof b.kind !== "string" || !Object.hasOwn(tables, b.kind))
+      reject("Invalid selection");
+    const table = tables[b.kind as keyof typeof tables];
+    const row = {
+      profile_id: uid,
+      [b.kind === "join" ? "club_id" : "post_id"]: field(b.post, 36),
+    };
+    const result = await (b.active
+      ? db.from(table).insert(row)
+      : db.from(table).delete().match(row));
+    if (result.error?.code !== "23505") check(result.error);
+  } else if (action === "delete") {
+    const result = await db
+      .from("posts")
+      .delete()
+      .eq("id", field(b.post, 36))
+      .eq("author_id", uid)
+      .select("image_path")
+      .single();
+    check(result.error);
+    await removeImage(result.data?.image_path, folder);
+  } else if (action === "message") {
+    check(
+      (
+        await db
+          .from("messages")
+          .insert({
+            sender_id: uid,
+            college_id,
+            recipient_id: b.peer || null,
+            club_id: b.post || null,
+            body: field(b.body, 1400),
+          })
+      ).error,
+    );
+  } else if (action === "read") {
+    check(
+      (
+        await db
+          .from("messages")
+          .update({ seen_at: new Date().toISOString() })
+          .eq("recipient_id", uid)
+          .eq("sender_id", field(b.peer, 36))
+          .is("seen_at", null)
+      ).error,
+    );
+  } else if (action === "seen") {
+    check(
+      (
+        await db
+          .from("profiles")
+          .update({ seen_at: new Date().toISOString() })
+          .eq("id", uid)
+      ).error,
+    );
+  } else reject("Unknown action", 404);
+  return c.json({ ok: true });
+});
+export const GET: RequestHandler = async ({ request, setHeaders }) => {
+  setHeaders({
+    "cache-control": "private, no-store",
+    "x-robots-tag": "noindex",
+  });
+  return api.fetch(request);
+};
+export const POST = GET;

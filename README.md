@@ -1,20 +1,49 @@
 # StuRent
 
-Run `node server.mjs` with Node.js 24 in the project directory. Open http://localhost:3000. SQLite creates hive.sqlite locally. For a hosted site set ORIGIN to the exact HTTPS origin without a trailing slash, use a TLS proxy, and set DB to a writable persistent path. Keep that file private. The server listens on PORT (default 3000).
+A college feed, event calendar with RSVPs, club directory with member chats, student marketplace and direct messages. SvelteKit and Tailwind serve the web app. Hono runs in the same Node process. Supabase provides email authentication, PostgreSQL and Realtime. Sharp prepares images for a private Cloudflare R2 bucket.
 
-## College access
+## Run
 
-First-time visitors get an isolated sample college. Select the college name or avatar to sign in or redeem an invitation. Demo activity is temporary. Set DEMO=0 to disable the demo for new visitors.
+Use Node 24.5+ and npm. Copy .env.example to .env and set ORIGIN to the exact browser origin without a trailing slash. Run these commands from the project root.
 
-From the same directory with the same DB setting, an operator can issue one invitation per student.
+    npm ci
+    npm run build
+    npm start
 
-    node server.mjs invite "Example College"
+Open http://localhost:3000. For development use npm run dev. The first visit opens sample data when DEMO=1. Open the profile menu to sign in. Demo edits stay in the current browser tab. Set DEMO=0 for a student rollout. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
 
-Deliver the printed code privately to a verified student. It expires after seven days and works once. The exact college name identifies the hive, so use a consistent, unique name including city or campus. A new hive begins empty. Members can publish events, start clubs, offer supplies and request scribes. Select Messages to reach other members or open a joined club room. The avatar menu contains saved posts.
+## Enable student access
 
-## Verification
+The included project defaults point at the existing StuRent Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
 
-Run `python verify.py` with Python Playwright and /usr/bin/chromium. The suite runs on port 3062 with an isolated database. See SECURITY.md for scope and deployment considerations.
+Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. Google and Apple login are not included.
+
+As a database administrator, replace the example name and domain below with a verified student-only domain. Use NULL for invite-only enrollment. Never approve a shared consumer email domain.
+
+```sql
+insert into public.colleges(name, domain)
+values ('Example College', 'students.example.edu') returning id;
+```
+
+For a single-use invitation replace COLLEGE_UUID with the returned ID and run the following privately. Share the returned code directly with the intended student. It expires after seven days and permits a confirmed email outside the approved domain.
+
+```sql
+with token as (select replace(gen_random_uuid()::text,'-','') as code),
+issued as (
+  insert into campus_private.invites(code_hash,college_id)
+  select sha256(convert_to(code,'UTF8')), 'COLLEGE_UUID'::uuid from token
+  returning expires_at
+)
+select code, expires_at from token cross join issued;
+```
+
+## Media
+
+Create a private R2 bucket and a bucket-scoped object read/write token. Set R2_ACCOUNT_ID, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY in the server environment and restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout.
+
+## Tests
+
+Run npm test with Python Playwright and /usr/bin/chromium installed. Ports 3062 and 3066 must be available. Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
 
 ## Assets
 

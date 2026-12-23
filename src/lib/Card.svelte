@@ -1,0 +1,102 @@
+<script lang="ts">
+  import {
+    Bookmark,
+    Clock,
+    MapPin,
+    Heart,
+    MessageCircle,
+    Users,
+  } from "@lucide/svelte";
+  import type { Post, State } from "./project";
+  interface Props {
+    post: Post;
+    state: State;
+    open: (p: Post) => void;
+    toggle: (p: Post, k: string) => void;
+  }
+
+  let { post, state, open, toggle }: Props = $props();
+  let author = $derived(state.people.find((u) => u.id === post.owner));
+  let marks = $derived(state.marks.filter((m) => m.post === post.id));
+  let saved = $derived(
+    marks.some((m) => m.uid === state.me && m.kind === "save"),
+  );
+  let liked = $derived(
+    marks.some((m) => m.uid === state.me && m.kind === "like"),
+  );
+  let date = $derived(new Date(post.start));
+  function reveal(element: HTMLElement) {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        element.classList.add("show");
+        observer.disconnect();
+      }
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }
+</script>
+
+<article class={post.kind === "Hive" ? "feed" : "card"} {@attach reveal}>
+  {#if post.kind === "Hive"}
+    <div class="author">
+      {#if author?.photo}<img
+          class="avatar"
+          src="/{author.photo}.webp"
+          alt=""
+        />{:else}<span class="avatar">{author?.name[0]}</span>{/if}
+      <div>
+        <strong>{author?.name}</strong><small>
+          {new Date(post.created).toLocaleDateString()} · {post.tag}
+        </small>
+      </div>
+    </div>
+    <h3>{post.title}</h3>
+    <p>{post.body}</p>
+    {#if post.image}<img
+        class="w-full rounded-xl"
+        src={post.image}
+        alt={post.title}
+      />{/if}
+    <button
+      aria-label="Like"
+      aria-pressed={liked}
+      class={{ filled: liked }}
+      onclick={() => toggle(post, "like")}
+    >
+      <Heart />{marks.filter((m) => m.kind === "like").length}
+    </button>
+    <button onclick={() => open(post)}><MessageCircle />View post</button>
+  {:else}
+    <button class="open" onclick={() => open(post)}>
+      <div class="cover">
+        <img src={post.image || "/" + post.pic + ".webp"} alt="" />
+        {#if post.start}<span class="date">
+            <small>
+              {date.toLocaleString("en", { month: "short" })}
+            </small>{date.getDate()}
+          </span>{/if}
+      </div>
+      <div class="copy">
+        <span class="tag t{post.pic}">{post.tag}</span>
+        <h3>{post.title}</h3>
+        <div class="meta">
+          {#if post.start}<Clock />{date.toLocaleTimeString("en-US", {
+              hour: "numeric",
+              minute: "2-digit",
+            })}<i></i>
+          {:else if post.kind === "Clubs"}<Users />{1 +
+              marks.filter((m) => m.kind === "join").length} members<i></i>{/if}
+          {#if post.kind !== "Market"}<MapPin />{/if}{post.place}
+        </div>
+      </div>
+    </button>
+  {/if}
+  <button
+    class={["save circle", { filled: saved }]}
+    aria-label={saved ? "Unsave" : "Save"}
+    onclick={() => toggle(post, "save")}
+  >
+    <Bookmark />
+  </button>
+</article>

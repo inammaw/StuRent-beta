@@ -1,10 +1,12 @@
 {
-  "name": "workspace",
+  "name": "sturent",
   "version": "1.0.0",
-  "description": "Run `node server.mjs` with Node.js 24 in the project directory. Open http://localhost:3000. SQLite creates hive.sqlite locally. For a hosted site set ORIGIN to the exact HTTPS origin without a trailing slash, use a TLS proxy, and set DB to a writable persistent path. Keep that file private. The server listens on PORT (default 3000).",
-  "main": "index.js",
+  "description": "Private student communities",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "npm run build && svelte-check && node tests/check-media.mjs && python verify.py",
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "node --use-env-proxy --env-file-if-exists=.env server.mjs"
   },
   "repository": {
     "type": "git",
@@ -13,12 +15,27 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "bugs": {
     "url": "https://github.com/inammaw/StuRent-beta/issues"
   },
   "homepage": "https://github.com/inammaw/StuRent-beta#readme",
   "dependencies": {
-    "@supabase/supabase-js": "2.89.0"
+    "@aws-sdk/client-s3": "3.1196.0",
+    "@aws-sdk/s3-request-presigner": "3.1196.0",
+    "@lucide/svelte": "1.96.0",
+    "@supabase/supabase-js": "2.121.0",
+    "@sveltejs/adapter-node": "6.0.8",
+    "@sveltejs/kit": "3.7.0",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "hono": "5.0.5",
+    "sharp": "0.35.6",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.5"
   }
 }

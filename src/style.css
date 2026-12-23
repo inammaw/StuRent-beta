@@ -1,3 +1,7 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@source "./routes";
+@source "./lib";
 @font-face {
   font-family: DM;
   src: url(/font.woff2);
@@ -125,7 +129,7 @@ nav .active {
   color: #191915;
   border-radius: 30px;
 }
-nav .active .tab-pill {
+nav .tab-pill {
   position: absolute;
   inset: 0;
   z-index: -1;
