@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
@@ -18,14 +18,14 @@ jobs:
           persist-credentials: false
       - name: Compile and sign with a disposable test key
         run: |
-          sdkmanager 'build-tools;35.0.0' 'platforms;android-35' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;35.0.0' 'platforms;android-35' 'emulator' 'system-images;android-35;google_apis;x86_64'
           export KEYSTORE="$RUNNER_TEMP/test.p12" STORE_PASS="$(openssl rand -hex 24)"
           keytool -genkeypair -keystore "$KEYSTORE" -storepass:env STORE_PASS -keyalg RSA -alias cambuzz -dname "CN=Test" -validity 2
           bash mobile/android/build.sh
       - name: Launch on Android 15
         run: |
           sudo chown "$USER" /dev/kvm
-          echo no | avdmanager create avd --name campus --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name campus --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
           "$ANDROID_HOME/emulator/emulator" -avd campus -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 300 adb wait-for-device
