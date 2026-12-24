@@ -3028,8 +3028,8 @@
             />
           </label>
           <small>
-            Set your current term for automatic updates on May 31 and December
-            1. Your year advances on December 1.
+            Your year and semester advance on May 31. Only your semester
+            advances on December 1. Updates stop at Year 4, Semester 8.
           </small>
           <div class="term-fields">
             <StudyTerm

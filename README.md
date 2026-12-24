@@ -18,7 +18,7 @@ The included project defaults point at the existing CamBuzz Supabase instance. I
 
 Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real email code before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email OTP configuration.
 
-Supabase Cron checks academic terms daily at midnight in India. May 31 advances the semester. December 1 advances both year and semester. Values stop at Year 4 and Semester 8. Missed dates are applied once, including dates between application and approval. Students without a saved term can set it once in Edit profile. On a rollover date, enter the new term.
+Supabase Cron checks academic terms daily at midnight in India. May 31 advances both year and semester. December 1 advances only the semester. Values stop at Year 4 and Semester 8. Missed dates are applied once, including dates between application and approval. Students without a saved term can set it once in Edit profile. On a rollover date, enter the new term.
 
 Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
 
