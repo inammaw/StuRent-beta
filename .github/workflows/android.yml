@@ -1,0 +1,37 @@
+name: CamBuzz Android
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'mobile/android/**'
+      - '.github/workflows/android.yml'
+      - 'static/icon-512.png'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and sign with a disposable test key
+        run: |
+          sdkmanager 'build-tools;35.0.0' 'platforms;android-35' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          export KEYSTORE="$RUNNER_TEMP/test.p12" STORE_PASS="$(openssl rand -hex 24)"
+          keytool -genkeypair -keystore "$KEYSTORE" -storepass:env STORE_PASS -keyalg RSA -alias cambuzz -dname "CN=Test" -validity 2
+          bash mobile/android/build.sh
+      - name: Launch on Android 15
+        run: |
+          sudo chown "$USER" /dev/kvm
+          echo no | avdmanager create avd --name campus --package 'system-images;android-35;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd campus -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -no-boot-anim > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 300 adb wait-for-device
+          timeout 300 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done'
+          adb install mobile/android/build/CamBuzz.apk
+          adb shell am start -W -n app.cambuzz.campus/.Launcher | grep 'Status: ok'
+          sleep 5
+          adb logcat -d -b crash > "$RUNNER_TEMP/crashes.txt"
+          if grep 'Process: app.cambuzz.campus' "$RUNNER_TEMP/crashes.txt"; then cat "$RUNNER_TEMP/crashes.txt"; exit 1; fi

@@ -8,3 +8,10 @@ build/
 .vercel/
 supabase/.temp/
 shared/
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.p8
+*.apk
+*.ipa

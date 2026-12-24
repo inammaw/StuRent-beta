@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.cambuzz.campus",
+      "sha256_cert_fingerprints": [
+        "D1:DC:5E:0B:48:1B:AD:F5:48:F1:6F:DB:5A:66:13:C3:CD:18:0A:12:F5:8E:79:F9:FB:58:52:FA:B1:E4:C3:93"
+      ]
+    }
+  }
+]

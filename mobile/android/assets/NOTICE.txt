@@ -1,0 +1,3 @@
+Includes the AndroidX Browser 1.8.0 Custom Tabs IPC interfaces.
+Copyright The Android Open Source Project. Licensed under the Apache License 2.0.
+https://developer.android.com/jetpack/androidx/releases/browser
