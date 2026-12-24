@@ -1,6 +1,6 @@
 import { immutable, assets as files } from "$app/manifest";
 import { version } from "$app/environment";
-const cacheName = "sturent-" + version;
+const cacheName = "cambuzz-" + version;
 const assets = new Set([...immutable, ...files].map(file=>new URL(file.path,self.location.origin).pathname));
 assets.add("/");
 self.addEventListener("install", (event) =>
@@ -12,7 +12,7 @@ self.addEventListener("activate", (event) =>
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys())
-        if (name.startsWith("sturent-") && name !== cacheName)
+        if ((name.startsWith("sturent-") || name.startsWith("cambuzz-")) && name !== cacheName)
           await caches.delete(name);
       await self.clients.claim();
     })(),

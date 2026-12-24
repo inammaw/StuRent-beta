@@ -39,7 +39,7 @@
 
 <main class="registration">
   <div class="row">
-    <span class="brand"><span class="logo">✿</span>StuRent</span><button
+    <span class="brand"><span class="logo">✿</span>CamBuzz</span><button
       class="soft"
       disabled={busy}
       onclick={logout}

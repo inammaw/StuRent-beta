@@ -618,7 +618,7 @@
     const data = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//StuRent//Campus//EN",
+      "PRODID:-//CamBuzz//Campus//EN",
       "BEGIN:VEVENT",
       "UID:" + p.id + "@sturent",
       "DTSTAMP:" + stamp(Date.now()),
@@ -1523,12 +1523,18 @@
   }}
 />
 <svelte:head>
-  <title>StuRent – College events, student clubs and campus marketplace</title>
+  <title>CamBuzz – College Events, Clubs &amp; Student Marketplace</title>
   <meta
     name="description"
     content="Join your college hive to trade textbooks, discover campus events and sports, join student clubs and chat with classmates."
   />
-  <meta property="og:title" content="StuRent • Your college hive" /><meta
+  <meta name="application-name" content="CamBuzz" />
+  <meta name="apple-mobile-web-app-title" content="CamBuzz" />
+  <meta property="og:site_name" content="CamBuzz" />
+  <meta property="og:url" content={data.origin + "/"} />
+  <meta property="og:image" content={data.origin + "/icon-512.png"} />
+  <meta property="og:description" content="Discover events, join clubs, trade textbooks and message verified students at your college." />
+  <meta property="og:title" content="CamBuzz • Your college hive" /><meta
     property="og:type"
     content="website"
   /><link rel="canonical" href={data.origin + "/"} />
@@ -1562,7 +1568,7 @@
   <main>
     <section class="welcome">
       <div class="welcome-copy">
-        <p class="brand"><span class="logo">✿</span>StuRent</p>
+        <p class="brand"><span class="logo">✿</span>CamBuzz</p>
         <h1>Find your<br /><em>campus hive.</em></h1>
         <p class="welcome-intro">
           Make plans, meet people, and find what you need for college.
@@ -1587,7 +1593,7 @@
   <header>
     <div class="bar">
       <button class="brand" onclick={() => go("Hive")}>
-        <span class="logo">✿<i>•‿•</i></span>StuRent
+        <span class="logo">✿<i>•‿•</i></span>CamBuzz
       </button>
       <nav bind:this={nav} aria-label="Campus navigation">
         <span aria-hidden="true" class="nav-slider" style={indicator}></span>
@@ -2596,7 +2602,7 @@
         <BeeLoader status="Checking your account…" />
       </div>{/if}
     <div class="auth-art">
-      <span>StuRent</span><img src="/bee-animated.svg" alt="" />
+      <span>CamBuzz</span><img src="/bee-animated.svg" alt="" />
     </div>
     <div class="auth-content">
       <div class="row">

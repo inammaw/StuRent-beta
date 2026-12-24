@@ -41,7 +41,7 @@
       fetchpriority="high"
     />
   </div>
-  <h1>StuRent</h1>
+  <h1>CamBuzz</h1>
   <div class="startup-progress" aria-hidden="true"><span></span></div>
   <p role="status" class="startup-status">{status}</p>
   <div class="campus-line" aria-hidden="true">

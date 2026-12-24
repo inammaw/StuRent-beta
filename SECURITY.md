@@ -1,4 +1,4 @@
-# StuRent security review
+# CamBuzz security review
 
 ## Checks completed
 

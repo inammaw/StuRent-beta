@@ -26,7 +26,10 @@ try:
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url)
+            assert page.title().startswith('CamBuzz')
+            assert page.request.get(url+'/manifest.webmanifest').json()['short_name']=='CamBuzz'
             expect(page.locator('.hero')).to_be_visible()
+            expect(page.locator('header .brand')).to_contain_text('CamBuzz')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             assert page.request.get(url+'/api/state').status == 401
 

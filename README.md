@@ -1,4 +1,4 @@
-# StuRent
+# CamBuzz
 
 A college feed, event calendar with RSVPs, club directory with member chats, student marketplace and direct messages. SvelteKit and Tailwind serve the web app. Hono runs in the same Node process. Supabase provides email authentication, PostgreSQL and Realtime. Sharp prepares images for a private Backblaze B2 bucket through its S3-compatible API.
 
@@ -14,7 +14,7 @@ Open http://localhost:3000. For development use npm run dev. The public site alw
 
 ## Enable student access
 
-The included project defaults point at the existing StuRent Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
+The included project defaults point at the existing CamBuzz Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
 
 Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email magic-link configuration.
 
