@@ -72,7 +72,8 @@
         />{:else}<span class="avatar">{author?.name[0]}</span>{/if}
       <div>
         <strong>{author?.name}</strong><small>
-          {campusDate(post.created)} · {post.tag}
+          {campusDate(post.created)} · {post.info?.board || post.tag}
+          {post.info?.reportType || ""}
         </small>
       </div>
     </div>

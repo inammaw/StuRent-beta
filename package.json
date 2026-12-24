@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Private student communities",
   "scripts": {
-    "test": "npm run build && svelte-check && node tests/check-media.mjs && node tests/check-campus-images.mjs && node tests/check-registration.mjs && node tests/check-login.mjs && node tests/check-pagination.mjs && python tests/sync_recovery.py && python tests/marketplace.py && python verify.py",
+    "test": "npm run build && svelte-check && node tests/check-media.mjs && node tests/check-campus-images.mjs && node tests/check-registration.mjs && node tests/check-login.mjs && node tests/check-pagination.mjs && node tests/check-desk.mjs && python tests/sync_recovery.py && python tests/marketplace.py && python tests/desk.py && python verify.py",
     "dev": "vite dev",
     "build": "vite build",
     "start": "node --use-env-proxy --env-file-if-exists=.env server.mjs"
@@ -38,11 +38,16 @@
     "@tailwindcss/vite": "4.3.5",
     "@types/node": "26.6.12",
     "hono": "5.0.5",
+    "jsqr": "^1.4.0",
+    "qrcode": "^1.5.4",
     "sharp": "0.35.6",
     "svelte": "5.63.0",
     "svelte-check": "4.8.2",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
     "vite": "8.4.5"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6"
   }
 }

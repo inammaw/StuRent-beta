@@ -53,11 +53,11 @@ Students can share links from post details. Access still requires membership. Se
 
 Review reports as an administrator in the Supabase dashboard by filtering public.activity on kind = 'report'. Reports are private to the submitting student and database administrators. Blocking stops direct messages in both directions. It does not remove a student's contributions to shared clubs.
 
-Set the site root and the password recovery redirect ending in /?recover=1 in Supabase Auth. Event reminders appear in the app during the half hour before the start. Download the calendar file for an external alarm. Events without an end time export with a one-hour duration.
+Set the site root and the password recovery redirect ending in /?recover=1 in Supabase Auth. In-app reminders default to 30 minutes before an event. Settings also offers 10 minutes, 60 minutes or one day. Download the calendar file for an external alarm. Events without an end time export with a one-hour duration.
 
 ## Tests
 
-Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085 and 3089 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, and a mobile marketplace exchange.
+Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089 and 3093 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, and a mobile marketplace exchange.
 
 Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
 
@@ -96,3 +96,17 @@ Room owners can transfer ownership to an existing admin and remain an admin. A r
 Listings support a cover and two additional photos. After accepting a request, the owner confirms the exchange before the requester can rate it once. Seller averages cover rated, visible listings on the same campus. Removing a listing also removes its associated feedback.
 
 The rollback-only checks in `tests/community.sql` and `tests/registration.sql` exercise the new database behavior with temporary records. Verify real-time delivery on two signed-in staging devices before a campus-wide release.
+
+## Campus Desk release
+
+Apply migrations through `20261229100000_campus_desk.sql`. Deploy `supabase/functions/campus-push/index.ts` to the same project as `campus-push`. The function validates each bearer token with Supabase Auth and requires an approved campus profile before any operation. Its hosted service credentials must stay in the function runtime. Never put them in Vite variables. When moving deployments, update the VAPID subject in the function.
+
+Students can open **Campus desk** from My Hive or the search icon. Planner entries are self-reported and private to that account. The GPA calculator assumes credit-weighted grade points on a ten-point scale. Department and interest filters are for discovery. Posts on boards are visible throughout the college, including links to external resources. Votes are identifiable. For a student election use a separate approved voting system.
+
+After an RSVP, open **My QR pass** from the event. The organiser opens **Attendance sheet**, takes or uploads a photo of the code or pastes it, and confirms **Check in**. Photos are decoded on the device. Cancelling an RSVP removes its pass and any linked check-in. Export the attendance sheet before removing registrations. External registration forms have their own records.
+
+Direct message push is opt-in under Settings. Browsers must support Web Push and have an active service worker. Delivery uses the sender's app to request a single wake-up for a recent, unread direct message. Quiet hours are 22:00–07:00 India time. Event reminders remain in-app. Verify a real delivery on two opted-in devices, including mute and sign-out behavior, before relying on push.
+
+Private PDFs use the `campus-documents` Supabase Storage bucket and have a 3 MiB limit. Upload validation checks size and the PDF header. This does not certify the file as safe. Access follows chat membership or file ownership. Set a retention policy for orphaned files, and add malware scanning before permitting untrusted document distribution at scale.
+
+Run `npm test` for the browser and simulated-service suite. Run `tests/desk.sql` in a disposable migrated database to check planner isolation, document access, voting, reactions, and event passes with temporary records. These tests roll back their data.

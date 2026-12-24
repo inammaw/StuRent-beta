@@ -1,4 +1,12 @@
 <script lang="ts">
+  import Push from "../lib/Push.svelte";
+  import ShareProfile from "../lib/ShareProfile.svelte";
+  import Desk from "../lib/Desk.svelte";
+  import Poll from "../lib/Poll.svelte";
+  import Pass from "../lib/Pass.svelte";
+  import BoardFields from "../lib/BoardFields.svelte";
+  import { boardInfo, ended, dateKey, safeLink, type Entry } from "../lib/desk";
+  import { LayoutGrid, Smile, Star } from "@lucide/svelte";
   import { browserStore } from "../lib/browserStore";
   import { indexMarks, latestAnnouncements, mergePages } from "../lib/campus";
   import { eventStatus, finishTime, campusDate } from "../lib/calendar";
@@ -76,6 +84,7 @@
     Market: Store,
   };
   const labels = {
+    Desk: "Campus desk",
     Admin: "Campus admin",
     Hive: "My Hive",
     Events: "Events",
@@ -164,6 +173,8 @@
     marketUpdates: true,
     readAlerts: [] as string[],
     pins: [] as string[],
+    archived: [] as string[],
+    lead: 30,
   });
   let prefs = $state(defaultPrefs());
   const drafts = new Map<string, string>();
@@ -177,7 +188,13 @@
       const saved = JSON.parse(deviceStore.getItem(preferenceKey()) || "{}");
       for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
         const value = saved?.[key];
-        if (key === "pins" || key === "readAlerts") {
+        if (key === "lead") {
+          if ([10, 30, 60, 1440].includes(value)) defaults.lead = value;
+        } else if (
+          key === "pins" ||
+          key === "readAlerts" ||
+          key === "archived"
+        ) {
           if (Array.isArray(value))
             defaults[key] = value.filter((v) => typeof v === "string");
         } else if (typeof value === "boolean") defaults[key] = value;
@@ -315,6 +332,9 @@
   }
   let eventView = $state("Upcoming"),
     requestNote = $state(""),
+    offer = $state<number>(),
+    rentFrom = $state(""),
+    rentUntil = $state(""),
     nav = $state<HTMLElement>(),
     indicator = $state(""),
     groupName = $state(""),
@@ -741,11 +761,23 @@
       (last(b.id)?.time || 0) - (last(a.id)?.time || 0)
     );
   }
+  let archived = $state(false);
+  function showChat(id: string) {
+    return !!search || directory || prefs.archived.includes(id) === archived;
+  }
+  function archive(id: string) {
+    prefs.archived = prefs.archived.includes(id)
+      ? prefs.archived.filter((x) => x !== id)
+      : [...prefs.archived, id];
+    savePrefs();
+    go("Inbox");
+  }
   let contacts = $derived(
     (hive?.people || [])
       .filter(
         (u) =>
           u.id !== hive?.me &&
+          showChat(u.id) &&
           (directory || search.trim() || last(u.id)) &&
           (u.name.toLowerCase().includes(search.trim().toLowerCase()) ||
             u.username?.includes(
@@ -795,7 +827,7 @@
     previewProfile = $state(false),
     dirty = $state(false);
   $effect(() => {
-    if (!file) {
+    if (!file || file.type === "application/pdf") {
       photoUrl = "";
       return;
     }
@@ -945,11 +977,15 @@
     rememberList();
     thread = "";
     requestNote = "";
+    offer = undefined;
+    rentFrom = "";
+    rentUntil = "";
     selected = p.id;
     show("detail");
     link();
   }
-  function compose(section: Section) {
+  function compose(section: Section, b = "") {
+    board = b;
     editing = undefined;
     listType = "Selling";
     kind = section;
@@ -1144,6 +1180,24 @@
       channel = undefined;
     }
     if (!hive?.demo) {
+      if (
+        "serviceWorker" in navigator &&
+        deviceStore.getItem("buzz.push") === hive?.me
+      ) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = await reg?.pushManager.getSubscription();
+          if (sub) {
+            await sub.unsubscribe();
+            await client.functions.invoke("campus-push", {
+              body: { action: "remove", endpoint: sub.endpoint },
+            });
+          }
+        } catch {
+          /* Always allow sign out, even when the push provider is unreachable. */
+        }
+        deviceStore.removeItem("buzz.push");
+      }
       const result = await client.auth.signOut({ scope: "local" });
       if (result.error) throw result.error;
     }
@@ -1307,6 +1361,7 @@
       offline = !navigator.onLine;
     };
     update();
+    theme = deviceStore.getItem("appearance") || "System";
     returning = !!deviceStore.getItem("returning");
     deviceStore.setItem("returning", "1");
     const initial = location.hash;
@@ -1325,6 +1380,13 @@
     viewport?.addEventListener("resize", resizeChat);
     viewport?.addEventListener("scroll", resizeChat);
     const timerClock = setInterval(() => (clock = Date.now()), 30000);
+    const fromNotification = (e: MessageEvent) => {
+      if (hive && e.data?.type === "open-inbox") {
+        go("Inbox");
+        scheduleRefresh();
+      }
+    };
+    navigator.serviceWorker?.addEventListener("message", fromNotification);
     window.addEventListener("hashchange", restore);
     void loadProviders();
     motion.addEventListener("change", update);
@@ -1401,6 +1463,7 @@
       viewport?.removeEventListener("resize", resizeChat);
       viewport?.removeEventListener("scroll", resizeChat);
       clearTimeout(refreshTimeout);
+      navigator.serviceWorker?.removeEventListener("message", fromNotification);
       window.removeEventListener("hashchange", restore);
       motion.removeEventListener("change", update);
       document.removeEventListener("visibilitychange", resume);
@@ -1420,7 +1483,13 @@
       hive = { ...hive };
       persist();
     } else {
-      await api(action, body);
+      const saved = await api(action, body);
+      if (action === "message" && saved.message)
+        void client.functions
+          .invoke("campus-push", {
+            body: { action: "notify", message: saved.message },
+          })
+          .catch(() => {});
       await afterSave();
     }
   }
@@ -1484,6 +1553,7 @@
     if (start) body.set("start", new Date(start).toISOString());
     body.set("kind", kind);
     const val = (k: string) => String(body.get(k) || "").trim();
+    const extra = boardInfo(Object.fromEntries(body));
     if (!val("title") || !val("body") || !val("tag"))
       throw Error("Complete the required fields.");
     if (editing) {
@@ -1508,19 +1578,26 @@
     await change("post", body, (v) => {
       const updated = {
         id: editing?.id || crypto.randomUUID(),
-        info: Object.fromEntries(
-          [
-            "meeting",
-            "cancelledAt",
-            "price",
-            "condition",
-            "access",
-            "end",
-            "status",
-            "pinned",
-            "listingType",
-          ].map((k) => [k, val(k)]),
-        ),
+        info: {
+          ...extra,
+          ...Object.fromEntries(
+            [
+              "meeting",
+              "applicationUrl",
+              "resourcesUrl",
+              "organiser",
+              "mapUrl",
+              "cancelledAt",
+              "price",
+              "condition",
+              "access",
+              "end",
+              "status",
+              "pinned",
+              "listingType",
+            ].map((k) => [k, val(k)]),
+          ),
+        },
         owner: v.me,
         title: val("title"),
         body: val("body"),
@@ -1550,7 +1627,8 @@
       }
     }
     if (kind === "Market") changeMarket("Sell");
-    go(kind);
+    if (kind === "Hive" && board) desk(board);
+    else go(kind);
   }
   async function requestMarket(p: Post) {
     if (!hive || p.owner === hive.me) return;
@@ -1563,7 +1641,24 @@
       )
     )
       return;
-    const note = requestNote.trim();
+    if (offer != null && (!Number.isFinite(offer) || offer < 0))
+      throw Error("Check the offer amount.");
+    if (
+      (rentFrom || rentUntil) &&
+      (!rentFrom ||
+        !rentUntil ||
+        rentFrom < dateKey(new Date()) ||
+        rentUntil < rentFrom)
+    )
+      throw Error("Choose a valid rental period.");
+    const note = [
+      offer != null ? "Offer ₹" + offer : "",
+      rentFrom ? "Rent from " + rentFrom + " to " + rentUntil : "",
+      requestNote.trim(),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    if (note.length > 500) throw Error("Please shorten your note.");
     if ((p.info?.status || "Available") !== "Available")
       throw Error("Listing unavailable");
     if (hive.demo) {
@@ -1655,7 +1750,10 @@
     link();
   }
   async function send() {
-    const body = draft.trim() || (file ? "Photo" : "");
+    const pdf = file?.type === "application/pdf";
+    if (pdf && file && file.size > 3145728)
+      throw Error("PDFs must be 3 MB or smaller.");
+    const body = draft.trim() || (file ? (pdf ? file.name : "Photo") : "");
     if (!body) return;
     if (offline && !hive?.demo) {
       failed = true;
@@ -1675,7 +1773,8 @@
     if (reply) data.set("reply", reply);
     if (file) data.set("image", file);
     try {
-      const image = hive?.demo && file ? await preview(file) : undefined;
+      const image =
+        hive?.demo && file && !pdf ? await preview(file) : undefined;
       await change("message", data, (v) =>
         v.messages.push({
           id: crypto.randomUUID(),
@@ -1819,12 +1918,12 @@
         .filter(
           (p) =>
             own("reminder", undefined, p.id) &&
-            p.start - clock <= 1800000 &&
+            p.start - clock <= prefs.lead * 60000 &&
             p.info?.status !== "Cancelled",
         )
         .map((p) => ({
           p,
-          time: p.start - 1800000,
+          time: p.start - prefs.lead * 60000,
           text: "Starting soon · " + p.title,
         })),
     ]
@@ -1930,6 +2029,169 @@
   $effect(() => {
     if (conversation.length && historyBox) scrollChat(historyBox);
   });
+  let board = $state(""),
+    deskTab = $state(""),
+    feedTab = $state("Latest"),
+    theme = $state("System");
+  let entries = $state<Entry[]>([]),
+    working = $state(false),
+    problem = $state("");
+  let account = $derived(hive?.me);
+  let fixture = $derived(hive?.demo);
+  let entryVersion = 0;
+  $effect(() => {
+    const id = account;
+    const test = fixture;
+    entries = [];
+    problem = "";
+    entryVersion++;
+    if (id && !test) void loadEntries(id);
+  });
+  async function loadEntries(id: string) {
+    const version = ++entryVersion;
+    const result = await client
+      .from("study_entries")
+      .select("id,section,label,data")
+      .eq("student", id);
+    if (version !== entryVersion || id !== account) return;
+    if (result.error) {
+      problem = "Could not load your private entries.";
+      return;
+    }
+    entries = result.data;
+    problem = "";
+  }
+  async function storeEntry(row: Entry, del = false) {
+    if (!account || working) return false;
+    const student = account;
+    working = true;
+    problem = "";
+    try {
+      if (!fixture) {
+        const table = client.from("study_entries");
+        const result = del
+          ? await table.delete().eq("id", row.id).eq("student", student)
+          : await table
+              .upsert({ ...row, student })
+              .select("id")
+              .single();
+        if (result.error) throw result.error;
+      }
+      if (student !== account) return false;
+      entries = entries.filter((e) => e.id !== row.id);
+      if (!del) entries.push(row);
+      return true;
+    } catch {
+      problem = "Could not save this change. Please try again.";
+      notice = problem;
+      return false;
+    } finally {
+      working = false;
+    }
+  }
+  function desk(t = "") {
+    deskTab = t;
+    go("Desk");
+  }
+  function pickTheme(t: string) {
+    theme = t;
+    deviceStore.setItem("appearance", t);
+  }
+  $effect(() => {
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    const update = () =>
+      document.documentElement.classList.toggle(
+        "night",
+        theme === "Dark" || (theme === "System" && scheme.matches),
+      );
+
+    update();
+    scheme.addEventListener("change", update);
+    return () => scheme.removeEventListener("change", update);
+  });
+  let tasksToday = $derived(
+    entries.filter(
+      (r) =>
+        r.section === "Tasks" &&
+        !r.data.done &&
+        r.data.date <= dateKey(new Date(clock)),
+    ),
+  );
+  let classesToday = $derived(
+    entries
+      .filter(
+        (r) =>
+          r.section === "Timetable" &&
+          Number(r.data.day) === new Date(clock).getDay(),
+      )
+      .sort((a, b) => a.data.time.localeCompare(b.data.time)),
+  );
+  let feedView = $derived(
+    feed.filter(
+      (p) =>
+        feedTab === "Latest" ||
+        (feedTab === "My department" &&
+          me?.details?.department &&
+          peopleById.get(p.owner)?.details?.department ===
+            me.details.department) ||
+        (feedTab === "For you" &&
+          (p.info?.pinned ||
+            p.owner === account ||
+            me?.details?.interests
+              ?.toLowerCase()
+              .split(",")
+              .some(
+                (t) =>
+                  t.trim() &&
+                  [p.tag, p.title, p.body]
+                    .join(" ")
+                    .toLowerCase()
+                    .includes(t.trim()),
+              ))),
+    ),
+  );
+  let reactionMenu = $state("");
+  type Reaction = { student: string; emoji: string; message: string };
+  let reactions = $state<Reaction[]>([]);
+  $effect(() => {
+    const ids = conversation.slice(-messageLimit).map((m) => m.id);
+    if (fixture) return;
+    reactions = [];
+    let alive = true;
+    if (ids.length)
+      void client
+        .from("chat_reactions")
+        .select("student,emoji,message")
+        .in("message", ids.slice(-100))
+        .then(({ data }) => {
+          if (alive && data) reactions = data;
+        });
+    return () => {
+      alive = false;
+    };
+  });
+  async function react(message: string, emoji: string) {
+    if (!account) return;
+    const row = { message, emoji, student: account };
+    const other = (r: Reaction) =>
+      r.message !== message || r.student !== row.student;
+    const del = reactions.some((r) => !other(r) && r.emoji === emoji);
+    if (!fixture) {
+      const db = client.from("chat_reactions");
+      const result = del
+        ? await db.delete().eq("message", message).eq("student", account)
+        : reactions.some((r) => !other(r))
+          ? await db
+              .update({ emoji })
+              .eq("message", message)
+              .eq("student", account)
+          : await db.insert(row);
+      if (result.error) throw Error("Could not update reaction.");
+    }
+    reactions = reactions.filter(other);
+    if (!del) reactions.push(row);
+    reactionMenu = "";
+  }
 </script>
 
 {#snippet avatar(id: string)}
@@ -2045,6 +2307,13 @@
       <div class="tools">
         <button
           class="circle"
+          aria-label="Search campus"
+          onclick={() => desk()}
+        >
+          <Search />
+        </button>
+        <button
+          class="circle"
           {@attach hint}
           aria-label="Messages"
           onclick={() => go("Inbox")}
@@ -2090,6 +2359,20 @@
             {refresh}
             openPost={detail}
           />
+        {:else if page === "Desk"}<Desk
+            campus={hive}
+            bind:tab={deskTab}
+            {posts}
+            {profile}
+            open={detail}
+            create={(t) => compose("Hive", t)}
+            {entries}
+            {problem}
+            {working}
+            save={storeEntry}
+            remove={(r) => storeEntry(r, true)}
+            retry={() => loadEntries(hive!.me)}
+          />
         {:else if page === "Hive"}
           <section class={["hero", { compact: returning }]}>
             <div>
@@ -2097,13 +2380,23 @@
                 <GraduationCap />{hive.hive}<ChevronDown />
               </button>
               <h1>What’s <em>buzzing?</em></h1>
-              <p>Events, friends and everything on campus.</p>
+              <p>
+                {me?.name.split(" ")[0]}, you have {classesToday.length} classes today
+                and {tasksToday.length} tasks due.
+              </p>
               <button class="primary" onclick={() => compose("Hive")}>
                 <Plus />Create post
               </button>
             </div>
             <img src="/bee-animated.svg" alt="" />
           </section>
+          <div class="desk-shortcuts">
+            {#each ["Campus desk", "Timetable", "Tasks", "Lost & Found", "Find a team", "Study library"] as item, i}<button
+                onclick={() => desk(i ? item : "")}
+              >
+                {#if !i}<LayoutGrid />{/if}{item}
+              </button>{/each}
+          </div>
           {#if hive.admin}<div class="rail quick">
               <button class="soft" onclick={() => go("Admin")}>
                 <Settings />Campus admin
@@ -2160,7 +2453,16 @@
                   View all <ArrowRight />
                 </button>
               </div>
-              {#each feed.slice(0, 5) as post (post.id)}<Card
+              <div class="rail">
+                {#each ["Latest", "For you", "My department"] as t}<button
+                    class={feedTab === t ? "soft" : ""}
+                    aria-pressed={feedTab === t}
+                    onclick={() => (feedTab = t)}
+                  >
+                    {t}
+                  </button>{/each}
+              </div>
+              {#each feedView.slice(0, 5) as post (post.id)}<Card
                   uid={hive.me}
                   author={peopleById.get(post.owner)}
                   marks={marksByPost.get(post.id)}
@@ -2168,7 +2470,9 @@
                   {post}
                   {toggle}
                   open={detail}
-                />{:else}Share the first college update.{/each}
+                />{:else}{feedTab === "Latest"
+                  ? "Share the first college update."
+                  : "No matching posts. Check your interests and department in Edit profile."}{/each}
             </div>
             <aside>
               <div class="row heading">
@@ -2256,6 +2560,30 @@
                       })}
                     </p>{/if}
                   <p>{c.body}</p>
+                  {#if safeLink(c.info?.applicationUrl) && c.info?.access !== "Closed"}<p>
+                      <a
+                        href={safeLink(c.info?.applicationUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Recruitment form ↗
+                      </a>
+                    </p>{/if}
+                  {#if safeLink(c.info?.resourcesUrl)}<p>
+                      <a
+                        href={safeLink(c.info?.resourcesUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Club resources ↗
+                      </a>
+                    </p>{/if}
+                  {#each events.filter((e) => e.info?.organiser === c.id && e.owner === c.owner) as event}<button
+                      class="desk-row"
+                      onclick={() => detail(event)}
+                    >
+                      {event.title}<small>{campusDate(event.start)}</small>
+                    </button>{/each}
                   <h3>Leadership</h3>
                   <button class="thread" onclick={() => profile(c.owner)}>
                     {@render avatar(c.owner)}{name(c.owner)}
@@ -2380,6 +2708,14 @@
                   {interest.trim()}
                 </span>{/each}
             </div>
+            {#each ["Skills", "Languages", "Projects", "Achievements", "Certifications", "Volunteering", "Availability"] as field}
+              {#if person.details?.[field.toLowerCase()]}<p>
+                  <strong>{field}</strong><br />{person.details[
+                    field.toLowerCase()
+                  ]}
+                </p>{/if}
+            {/each}
+            {#key person.id}<ShareProfile id={person.id} />{/key}
             <ProfileInfo
               details={person.details}
               roll={person.id === hive.me && !previewProfile
@@ -2515,9 +2851,19 @@
               >
                 <Plus />New group
               </button>
-              {#if !directory}<h2>Groups & clubs</h2>
+              {#if !directory}<button
+                  class="soft"
+                  aria-pressed={archived}
+                  onclick={() => {
+                    archived = !archived;
+                    search = "";
+                  }}
+                >
+                  {archived ? "Back to recent" : "Archived chats"}
+                </button>
+                <h2>Groups & clubs</h2>
                 {#each rooms
-                  .filter((p) => (p.owner === hive?.me || has(hive, p, "join")) && p.title
+                  .filter((p) => showChat(p.id) && (p.owner === hive?.me || has(hive, p, "join")) && p.title
                         .toLowerCase()
                         .includes(search.toLowerCase()))
                   .sort(recent) as p}
@@ -2538,7 +2884,13 @@
                 {:else}<button onclick={() => go("Clubs")}>
                     Explore clubs →
                   </button>{/each}{/if}
-              <h2>{directory ? "Classmates" : "Recent chats"}</h2>
+              <h2>
+                {directory
+                  ? "Classmates"
+                  : archived
+                    ? "Archived chats"
+                    : "Recent chats"}
+              </h2>
               {#each contacts as u}
                 {const m = $derived(last(u.id))}
                 <button
@@ -2646,6 +2998,16 @@
                         <ImageIcon />{mediaOnly
                           ? "All messages"
                           : "Shared photos"}
+                      </button>
+                      <button
+                        onclick={() => {
+                          closeTools();
+                          archive(peer || room);
+                        }}
+                      >
+                        {prefs.archived.includes(peer || room)
+                          ? "Unarchive"
+                          : "Archive conversation"}
                       </button>
                       <button
                         onclick={() => {
@@ -2795,6 +3157,81 @@
                             src={m.image}
                             alt="Attachment"
                           />{/if}{m.body}
+                        {#if m.document}<button
+                            class="soft"
+                            onclick={() =>
+                              run(async () => {
+                                const result = await client.storage
+                                  .from("campus-documents")
+                                  .download(m.document!);
+                                if (
+                                  !result.data ||
+                                  (await result.data.slice(0, 5).text()) !==
+                                    "%PDF-"
+                                )
+                                  throw Error("PDF unavailable");
+                                const link = document.createElement("a");
+                                link.href = URL.createObjectURL(result.data);
+                                link.download = "CamBuzz-document.pdf";
+                                link.click();
+                                setTimeout(
+                                  () => URL.revokeObjectURL(link.href),
+                                  30000,
+                                );
+                              })}
+                          >
+                            Download PDF
+                          </button>{/if}
+                        {#if hive}{const savedMsg = $derived(
+                            entries.find(
+                              (r) =>
+                                r.section === "Stars" &&
+                                r.data.message === m.id,
+                            ),
+                          )}
+                          <div class="buzz-react">
+                            <button
+                              aria-label="React to message"
+                              onclick={() =>
+                                (reactionMenu =
+                                  reactionMenu === m.id ? "" : m.id)}
+                            >
+                              <Smile size={14} />
+                            </button>
+                            <button
+                              aria-label={savedMsg
+                                ? "Unstar message"
+                                : "Star message"}
+                              aria-pressed={!!savedMsg}
+                              onclick={() =>
+                                storeEntry(
+                                  savedMsg || {
+                                    id: crypto.randomUUID(),
+                                    section: "Stars",
+                                    label: name(m.sender).slice(0, 90),
+                                    data: {
+                                      message: m.id,
+                                      text: m.body.slice(0, 600),
+                                    },
+                                  },
+                                  !!savedMsg,
+                                )}
+                            >
+                              <Star size={14} />
+                            </button>
+                            {#each ["👍", "❤️", "😂", "🎉", "😮", "🙏"] as emoji}
+                              {const count = $derived(
+                                reactions.filter(
+                                  (r) =>
+                                    r.message === m.id && r.emoji === emoji,
+                                ).length,
+                              )}
+                              {#if count || reactionMenu === m.id}<button
+                                  onclick={() => run(() => react(m.id, emoji))}
+                                >
+                                  {emoji}{count || ""}
+                                </button>{/if}{/each}
+                          </div>{/if}
                         <small>
                           <time datetime={new Date(m.time).toISOString()}>
                             {short(m.time)}
@@ -2882,17 +3319,26 @@
                     Unblock to message
                   </button>{:else}
                   <form id="message" onsubmit={preventDefault(() => run(send))}>
-                    {#if hive.media || hive.demo}<label class="attach">
-                        ＋<input
-                          aria-label="Attach image"
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onchange={(e) => {
-                            file = e.currentTarget.files?.[0];
-                            e.currentTarget.value = "";
-                          }}
-                        />
-                      </label>{/if}
+                    <label
+                      class="attach"
+                      title="Attach a PDF up to 3 MB or a photo when available"
+                    >
+                      ＋<input
+                        aria-label={hive.demo
+                          ? "Attach image"
+                          : "Attach PDF or photo"}
+                        type="file"
+                        accept={hive.demo
+                          ? "image/jpeg,image/png,image/webp"
+                          : hive.media
+                            ? "image/jpeg,image/png,image/webp,application/pdf"
+                            : "application/pdf"}
+                        onchange={(e) => {
+                          file = e.currentTarget.files?.[0];
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
                     <textarea
                       rows="1"
                       aria-label="Message"
@@ -3573,6 +4019,19 @@
             </label>
           </div>{/each}
         <fieldset class="social-edit">
+          <legend>Student portfolio</legend><small>
+            Visible to your college. Share only what you want classmates to see.
+          </small>
+          {#each ["Skills", "Languages", "Projects", "Achievements", "Certifications", "Volunteering", "Availability"] as field}
+            <label>
+              {field}<input
+                name={field.toLowerCase()}
+                maxlength="130"
+                value={me.details?.[field.toLowerCase()] || ""}
+              />
+            </label>{/each}
+        </fieldset>
+        <fieldset class="social-edit">
           <legend>Profile links</legend>
           <small>
             Share links with your college. Leave a field blank to hide it.
@@ -3598,6 +4057,63 @@
     {:else if mode === "settings" && hive}
       <section class="settingsbox">
         <h3>On this device</h3>
+        <label>
+          Event reminder time<select
+            bind:value={prefs.lead}
+            onchange={() => tick().then(savePrefs)}
+          >
+            {#each [10, 30, 60, 1440] as minutes}<option value={minutes}>
+                {minutes === 1440 ? "1 day" : minutes + " minutes"} before
+              </option>{/each}
+          </select>
+        </label>
+        <button
+          class="soft"
+          onclick={() => {
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(
+              new Blob(
+                [
+                  JSON.stringify(
+                    {
+                      profile: me,
+                      planner: entries,
+                      posts: [...myPosts.values()],
+                    },
+                    null,
+                    2,
+                  ),
+                ],
+                { type: "application/json" },
+              ),
+            );
+            link.download = "my-cambuzz-data.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          }}
+        >
+          Export profile, planner and posts
+        </button>
+        <label>
+          Appearance<select
+            value={theme}
+            onchange={(e) => pickTheme(e.currentTarget.value)}
+          >
+            <option>System</option><option>Light</option><option>Dark</option>
+          </select>
+        </label>
+        {#if !hive.demo}<button
+            class="soft"
+            onclick={() =>
+              run(async () => {
+                const r = await client.auth.signOut({ scope: "others" });
+                if (r.error) throw r.error;
+                feedback =
+                  "Other sessions signed out. Existing tokens expire automatically.";
+              })}
+          >
+            Sign out other devices
+          </button><small>{feedback}</small>{/if}
         {#each ["enter", "previews", "badges", "compact", "campusUpdates", "clubUpdates", "marketUpdates"] as k}
           <button
             class="pref"
@@ -3623,6 +4139,7 @@
           Pins and preferences stay on this device. Unsent drafts last until you
           reload or sign out.
         </small>
+        {#if !hive.demo}<Push {client} uid={hive.me} />{/if}
         <h3>Muted conversations</h3>
         {#each activity.filter((a) => a.kind === "mute") as a}
           <button
@@ -3759,6 +4276,10 @@
             onchange={(e) => choosePhoto(e.currentTarget)}
           />
         </label>
+        {#if kind === "Hive"}<BoardFields
+            bind:board
+            info={editing?.info}
+          />{/if}
         {#if kind === "Market"}<ProductPhotos images={editing?.gallery} />{/if}
         <label>
           Title<input
@@ -3778,7 +4299,11 @@
                 Help
               </option><option>Homework</option><option>
                 Assignments
-              </option><option>Research papers</option><option>Other</option>
+              </option><option>
+                Research papers
+              </option>{#each ["Calculators", "Lab equipment", "Drawing instruments", "Uniforms", "Hostel essentials", "Furniture", "Sports equipment", "Tutoring", "Printing", "Project components", "Photography", "Free items"] as c}<option>
+                  {c}
+                </option>{/each}<option>Other</option>
             </select>{:else}<input
               required
               name="tag"
@@ -3826,6 +4351,24 @@
             </select>
           </label>
         {:else if kind === "Clubs"}<label>
+            Club recruitment form<input
+              type="url"
+              pattern="https://.+"
+              maxlength="300"
+              name="applicationUrl"
+              value={editing?.info?.applicationUrl || ""}
+            />
+          </label>
+          <label>
+            Public resource library<input
+              type="url"
+              pattern="https://.+"
+              maxlength="300"
+              name="resourcesUrl"
+              value={editing?.info?.resourcesUrl || ""}
+            />
+          </label>
+          <label>
             Next meeting (optional)<input
               type="datetime-local"
               name="meeting"
@@ -3851,6 +4394,37 @@
             />Pin official announcement
           </label>{/if}
         {#if kind === "Events"}<label>
+            Host club<select
+              name="organiser"
+              value={editing?.info?.organiser || ""}
+            >
+              <option value="">
+                Independent event
+              </option>{#each clubs.filter((c) => c.owner === hive?.me) as club}<option
+                  value={club.id}
+                >
+                  {club.title}
+                </option>{/each}
+            </select>
+          </label><label>
+            Registration form<input
+              type="url"
+              pattern="https://.+"
+              name="applicationUrl"
+              maxlength="300"
+              value={editing?.info?.applicationUrl || ""}
+            />
+          </label>
+          <label>
+            Venue map link<input
+              type="url"
+              pattern="https://.+"
+              name="mapUrl"
+              maxlength="300"
+              value={editing?.info?.mapUrl || ""}
+            />
+          </label>
+          <label>
             Starts in your local time<input
               required
               name="start"
@@ -3931,6 +4505,7 @@
               {@attach hint}
               onclick={() => {
                 editing = p;
+                board = p.info?.board || "";
                 listType = p.info?.listingType || "Selling";
                 kind = p.kind;
                 show("compose");
@@ -3971,6 +4546,81 @@
             {#if p.place}<div><MapPin /><strong>{p.place}</strong></div>{/if}
           </div>{/if}
         <p class="body">{p.body}</p>
+        {#if p.kind === "Events" && p.info?.status !== "Cancelled"}
+          {#if safeLink(p.info?.applicationUrl) && finishTime(p) > clock}<p>
+              <a
+                href={safeLink(p.info?.applicationUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                External registration ↗
+              </a> · RSVP separately in CamBuzz.
+            </p>{/if}
+          {#if safeLink(p.info?.mapUrl)}<p>
+              <a
+                href={safeLink(p.info?.mapUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open venue map ↗
+              </a>
+            </p>{/if}
+          {#each entries.filter((r) => r.section === "Timetable" && +r.data.day === new Date(p.start).getDay() && Date.parse(dateKey(new Date(p.start)) + "T" + r.data.time) < finishTime(p) && Date.parse(dateKey(new Date(p.start)) + "T" + r.data.end) > p.start) as clash}
+            <p class="soft">
+              Overlaps {clash.label} · {clash.data.time} – {clash.data.end}
+            </p>{/each}
+        {/if}
+        {#if p.info?.board === "Lost & Found"}{#each posts
+            .filter((other) => other.info?.board === "Lost & Found" && other.info?.reportType !== p.info?.reportType && other.tag.toLowerCase() === p.tag.toLowerCase() && !ended(other.info))
+            .slice(0, 3) as similar}
+            <button class="desk-row" onclick={() => detail(similar)}>
+              Possible match · {similar.title}
+            </button>{/each}{/if}
+        {#if p.kind === "Market"}{#each posts
+            .filter((other) => other.kind === "Market" && other.id !== p.id && other.tag === p.tag && (other.info?.status || "Available") === "Available")
+            .slice(0, 2) as similar}
+            <button class="desk-row" onclick={() => detail(similar)}>
+              Similar · {similar.title}
+            </button>{/each}{/if}
+        {#if p.kind === "Hive" && p.info?.board}
+          <strong>{p.info.board} {ended(p.info) ? "· Closed" : ""}</strong>
+          <p>
+            {[
+              p.info.reportType,
+              p.info.location,
+              p.info.subject,
+              p.info.skills,
+              p.info.due,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {#if safeLink(p.info.resource)}<a
+              href={safeLink(p.info.resource)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open external resource ↗
+            </a>{/if}
+          {#if p.info.board === "Polls"}{#key p.id}<Poll
+                {client}
+                {p}
+                campus={hive}
+              />{/key}
+          {:else if !ended(p.info) && p.owner !== hive.me}<button
+              class="soft"
+              onclick={() => {
+                chat(p.owner);
+                draft = draft || "Hi, about “" + p.title + "” — ";
+              }}
+            >
+              {p.info.board === "Find a team"
+                ? "Apply by message"
+                : p.info.board === "Lost & Found"
+                  ? "Contact privately"
+                  : "Enquire privately"}
+            </button>{/if}
+        {/if}
 
         {#if p.kind === "Market"}
           {#if galleryImages.length > 1}
@@ -4010,6 +4660,32 @@
               )}
               {#if (p.info?.status || "Available") === "Available" && (!prior || prior.status === "cancelled")}
                 <label>
+                  Your offer in ₹ (optional)<input
+                    type="number"
+                    min="0"
+                    bind:value={offer}
+                  />
+                </label>
+                {#if p.info?.listingType === "Renting"}<label>
+                    Pick up<input
+                      type="date"
+                      min={dateKey(new Date())}
+                      bind:value={rentFrom}
+                    />
+                  </label><label>
+                    Return<input
+                      type="date"
+                      min={rentFrom || dateKey(new Date())}
+                      bind:value={rentUntil}
+                    />
+                  </label>
+                  {#if rentFrom && rentUntil && rentUntil >= rentFrom && p.info.price}<small>
+                      Estimated rental ₹{(1 +
+                        (Date.parse(rentUntil) - Date.parse(rentFrom)) /
+                          86400000) *
+                        Number(p.info.price)} including both days
+                    </small>{/if}{/if}
+                <label>
                   Note to owner (optional)<input
                     maxlength="500"
                     placeholder="Suggest a pickup or meeting time"
@@ -4036,6 +4712,15 @@
                   ? "completed"
                   : r.status}
                 <p>{r.note}</p>
+                {#if p.owner === hive.me && r.status === "pending"}<button
+                    class="soft"
+                    onclick={() => {
+                      chat(r.requester_id);
+                      draft = draft || "Counteroffer for " + p.title + " · ₹";
+                    }}
+                  >
+                    Counteroffer in chat
+                  </button>{/if}
                 {#if r.completed_at}
                   <strong>Exchange complete</strong>
                   {#if r.rating}<small>Feedback · {r.rating}/5 ★</small>
@@ -4105,6 +4790,12 @@
           </div>
         {/if}
         {#if p.kind === "Events"}
+          {#if p.info?.status !== "Cancelled"}{#key p.id}<Pass
+                {p}
+                campus={hive}
+                {client}
+                going={!!has(hive, p, "going")}
+              />{/key}{/if}
           {#if p.info?.status !== "Cancelled" && finishTime(p) > clock}<div
               class="rail calendar-tools"
             >
@@ -4115,7 +4806,8 @@
               >
                 <Bell />{own("reminder", undefined, p.id)
                   ? "Remove reminder"
-                  : "Remind me in app · 30 min"}
+                  : "Remind me in app · " +
+                    (prefs.lead === 1440 ? "1 day" : prefs.lead + " min")}
               </button>
             </div>{/if}{/if}
         {#if p.kind === "Clubs" && joined(p)}

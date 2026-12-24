@@ -192,7 +192,7 @@ try:
             page.get_by_label('Message',exact=True).fill('Yes!')
             click('Send')
             expect(page.locator('#history')).to_contain_text('Yes!')
-            page.evaluate('navigator.serviceWorker.ready.then(() => true)')
+            page.wait_for_function('() => !!navigator.serviceWorker.controller', timeout=15000)
             if width == 360:
                 page.set_viewport_size({'width':360,'height':410})
                 expect(page.get_by_label('Message',exact=True)).to_be_in_viewport(ratio=1)

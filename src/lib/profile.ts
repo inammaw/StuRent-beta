@@ -103,6 +103,19 @@ export function extraDetails(
     details.year = String(data.year);
     details.semester = String(data.semester);
   }
+  for (const key of [
+    "skills",
+    "languages",
+    "projects",
+    "achievements",
+    "certifications",
+    "volunteering",
+    "availability",
+  ]) {
+    const text = String(data[key] || "").trim();
+    if (text.length > 130) throw Error("Shorten your portfolio entry.");
+    if (text) details[key] = text;
+  }
   for (const network of networks) {
     const value = data[network.key];
     if (typeof value !== "string" || !value.trim()) continue;

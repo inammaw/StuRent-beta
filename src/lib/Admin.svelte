@@ -195,7 +195,7 @@
       </div>{/each}
   </div>
   <div class="rail">
-    {#each ["Applications", "Reports", "Students", "Content", "Invites", "Activity log"] as v}
+    {#each ["Insights", "Applications", "Reports", "Students", "Content", "Invites", "Activity log"] as v}
       <button
         class={view === v ? "primary" : "soft"}
         aria-pressed={view === v}
@@ -217,7 +217,37 @@
         placeholder="Search {view.toLowerCase()}"
         bind:value={query}
       />{/if}
-    {#if view === "Applications"}
+    {#if view === "Insights"}
+      <h2>Campus activity</h2>
+      <p>Based on the visible campus content. Counts exclude private groups.</p>
+      {#each ["Hive", "Events", "Clubs", "Market"] as kind}
+        {const items = $derived(content.filter((p) => p.kind === kind))}
+        <div class="desk-row">
+          <strong>{kind}</strong>{items.length} total · {items.filter(
+            (p) => Date.now() - p.created < 7 * 86400000,
+          ).length} in the last week
+        </div>
+      {/each}
+      <h2>Event registrations</h2>
+      {#each content.filter((p) => p.kind === "Events") as event}
+        <button class="desk-row" onclick={() => openPost(event)}>
+          {event.title}<span>
+            {campus.marks.filter(
+              (m) => m.post === event.id && m.kind === "going",
+            ).length} going
+          </span>
+        </button>{:else}<p>No events yet.</p>{/each}
+      <h2>Club membership</h2>
+      {#each content.filter((p) => p.kind === "Clubs") as club}
+        <button class="desk-row" onclick={() => openPost(club)}>
+          {club.title}<span>
+            {1 +
+              campus.marks.filter(
+                (m) => m.post === club.id && m.kind === "join",
+              ).length} members
+          </span>
+        </button>{:else}<p>No clubs yet.</p>{/each}
+    {:else if view === "Applications"}
       <h2>Student applications</h2>
       {#each queue as entry (entry.id)}
         <article class="application">

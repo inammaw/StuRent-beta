@@ -44,6 +44,7 @@ export type Message = {
   announcement?: string;
   id: string;
   sender: string;
+  document?: string;
   recipient?: string;
   club?: string;
   time: number;

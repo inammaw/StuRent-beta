@@ -1,7 +1,11 @@
 import { immutable, assets as files } from "$app/manifest";
 import { version } from "$app/environment";
 const cacheName = "cambuzz-" + version;
-const assets = new Set([...immutable, ...files].map(file=>new URL(file.path,self.location.origin).pathname));
+const assets = new Set(
+  [...immutable, ...files].map(
+    (file) => new URL(file.path, self.location.origin).pathname,
+  ),
+);
 assets.add("/");
 self.addEventListener("install", (event) =>
   event.waitUntil(
@@ -12,7 +16,10 @@ self.addEventListener("activate", (event) =>
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys())
-        if ((name.startsWith("sturent-") || name.startsWith("cambuzz-")) && name !== cacheName)
+        if (
+          (name.startsWith("sturent-") || name.startsWith("cambuzz-")) &&
+          name !== cacheName
+        )
           await caches.delete(name);
       await self.clients.claim();
     })(),
@@ -42,4 +49,26 @@ self.addEventListener("fetch", (event) => {
         ),
     );
   }
+});
+
+self.addEventListener("push", (event) => {
+  event.waitUntil(
+    self.registration.showNotification("CamBuzz", {
+      body: "You have a new direct message.",
+      tag: "cambuzz-messages",
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  event.waitUntil(
+    (async () => {
+      const url = new URL("/#/Inbox", self.location.origin).href;
+      const windows = await self.clients.matchAll({ type: "window" });
+      if (windows.length) {
+        await windows[0].focus();
+        windows[0].postMessage({ type: "open-inbox" });
+      } else await self.clients.openWindow(url);
+    })(),
+  );
 });

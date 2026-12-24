@@ -10,6 +10,8 @@ global.fetch=async (input,opts)=>{
  const path=new URL(request.url).pathname
  if(path==='/auth/v1/user')return Response.json({id:'student'})
  if(path==='/rest/v1/profiles')return Response.json([{college_id:'college'}])
+ if(path.startsWith('/storage/v1/object/campus-documents/student/'))return Response.json({Key:path})
+ if(path==='/rest/v1/messages'){row=await request.json();return new Response(null,{status:201})}
  if(path==='/rest/v1/posts'){row=await request.json();return new Response(null,{status:201})}
  throw Error(path)
 }
@@ -28,4 +30,14 @@ assert.equal((await sharp(stored.Body).metadata()).width,1440)
 payload.set('image',new Blob(['text']),'image.png')
 assert.equal((await publish()).status,400)
 console.log('PASS: Hono, resize, WebP, storage object reference and file validation with simulated external services')
+const doc = new FormData()
+doc.set('body','Class notes')
+doc.set('peer','classmate')
+const send=()=>raw(process.env.ORIGIN+'/api/message',{method:'POST',headers:{Authorization:'Bearer test',Origin:process.env.ORIGIN},body:doc})
+doc.set('image',new Blob(['invalid'],{type:'application/pdf'}),'notes.pdf')
+assert.equal((await send()).status,400)
+doc.set('image',new Blob(['%PDF-1.4\n%%EOF'],{type:'application/pdf'}),'notes.pdf')
+assert.equal((await send()).status,200)
+assert.match(row.attachment,/^student\/[a-f0-9-]+\.pdf$/)
+console.log('PASS: PDF upload and invalid signature handling with simulated storage')
 process.exit()

@@ -1,3 +1,4 @@
+import { boardInfo, safeLink } from "../../../lib/desk";
 import { academicTerm, extraDetails } from "../../../lib/profile";
 import sharp from "sharp";
 import { Hono } from "hono";
@@ -325,6 +326,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           .reverse()
           .map(async (m: Record<string, string>) => ({
             reply: m.reply,
+            document:
+              m.attachment?.startsWith(m.sender_id + "/") &&
+              /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.pdf$/.test(m.attachment)
+                ? m.attachment
+                : undefined,
             image: await readImage(
               m.attachment,
               college_id + "/" + m.sender_id + "/chat",
@@ -378,6 +384,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       b.image instanceof File && b.image.size
         ? await upload(db, b.image, folder + "/avatars")
         : undefined;
+    if (JSON.stringify(details).length > 2800)
+      reject("Shorten your portfolio or profile links.");
     check(
       (
         await db
@@ -398,6 +406,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     if (typeof b.kind !== "string" || !Object.hasOwn(sections, b.kind))
       reject("Select a section");
     const kind = sections[b.kind as Section];
+    let boardFields = {};
+    if (kind === "hive")
+      try {
+        boardFields = boardInfo(b);
+      } catch {
+        reject("Invalid board details.");
+      }
     const starts_at = kind === "event" ? field(b.start, 40) : null;
     if (starts_at && !(Date.parse(starts_at) > Date.now()))
       reject("Choose a future time.");
@@ -420,6 +435,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     const row = {
       kind,
       info: {
+        ...boardFields,
+        ...Object.fromEntries(
+          ["applicationUrl", "resourcesUrl", "mapUrl"]
+            .filter((k) => b[k])
+            .map((k) => [k, safeLink(field(b[k], 300))]),
+        ),
+        organiser: b.organiser ? field(b.organiser, 36) : undefined,
         listingType: b.listingType,
         marketCategory: b.marketCategory,
         price: b.price,
@@ -542,27 +564,54 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   } else if (action === "message") {
     const body = field(b.body, 1400);
     const announcement = b.announcement ? field(b.announcement, 100) : null;
-    const attachment =
-      b.image instanceof File && b.image.size
-        ? await upload(db, b.image, folder + "/chat")
-        : null;
-    const sent = await db.from("messages").insert({
-      sender_id: uid,
-      announcement,
-      reply: b.reply || null,
-      attachment,
-      college_id,
-      recipient_id: b.peer || null,
-      club_id: b.post || null,
-      body,
-    });
+    let attachment: string | null = null;
+    const docs = db.storage.from("campus-documents");
+    if (b.image instanceof File && b.image.type === "application/pdf") {
+      if (
+        b.image.size > 3145728 ||
+        (await b.image.slice(0, 5).text()) !== "%PDF-"
+      )
+        reject("Choose a valid PDF up to 3 MB.");
+      attachment = uid + "/" + crypto.randomUUID() + ".pdf";
+      check(
+        (
+          await docs.upload(attachment, b.image, {
+            contentType: "application/pdf",
+            upsert: false,
+          })
+        ).error,
+      );
+    } else
+      attachment =
+        b.image instanceof File && b.image.size
+          ? await upload(db, b.image, folder + "/chat")
+          : null;
+    const sent = await db
+      .from("messages")
+      .insert({
+        sender_id: uid,
+        announcement,
+        reply: b.reply || null,
+        attachment,
+        college_id,
+        recipient_id: b.peer || null,
+        club_id: b.post || null,
+        body,
+      })
+      .select("id");
     if (sent.error) {
       if (attachment && sent.status >= 400 && sent.status < 500)
-        await removeImage(db, attachment, folder + "/chat").catch(() =>
-          console.warn("Attachment cleanup failed"),
-        );
+        await (
+          attachment.endsWith(".pdf")
+            ? docs.remove([attachment])
+            : removeImage(db, attachment, folder + "/chat")
+        ).catch(() => console.warn("Attachment cleanup failed"));
       check(sent.error);
     }
+    return c.json({
+      ok: true,
+      message: b.peer ? sent.data?.[0]?.id : undefined,
+    });
   } else if (action === "read") {
     check(
       (
