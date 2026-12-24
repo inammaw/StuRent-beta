@@ -6,13 +6,13 @@
     Lock,
     ArrowUpRight,
   } from "@lucide/svelte";
-  import { networks, profileUrl, academicTerm } from "./profile";
+  import { networks, profileUrl, savedTerm } from "./profile";
   import BrandIcon from "./BrandIcon.svelte";
   let {
     details = {},
     roll,
   }: { details?: Record<string, string>; roll?: string } = $props();
-  const term = $derived(academicTerm(details.year, details.semester));
+  const term = $derived(savedTerm(details.year, details.semester));
   const links = $derived(
     networks
       .map((n) => ({ ...n, href: profileUrl(n, details[n.key]) }))

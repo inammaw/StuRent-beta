@@ -18,6 +18,7 @@ Provider login must be verified on the deployed website after credentials are co
 
 
 ## Email codes
+New email registrations require a password of at least 12 characters and a matching confirmation before Supabase sends the signup code. The separate email code sign-in option only works for existing accounts.
 
 Use Supabase Auth → Email Templates. Set **Magic link or OTP** and **Confirm sign up** to code-only bodies. Use the subject “Your CamBuzz verification code” and this HTML in both templates.
 

@@ -18,6 +18,8 @@ The included project defaults point at the existing CamBuzz Supabase instance. I
 
 Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real email code before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email OTP configuration.
 
+Supabase Cron checks academic terms daily at midnight in India. May 31 advances the semester. December 1 advances both year and semester. Values stop at Year 4 and Semester 8. Missed dates are applied once, including dates between application and approval. Students without a saved term can set it once in Edit profile. On a rollover date, enter the new term.
+
 Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
 
 Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the application. Approval copies department, year and semester to the campus profile and roll number to owner-only storage. Students may edit these fields. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.

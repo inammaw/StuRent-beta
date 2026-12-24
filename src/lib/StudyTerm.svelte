@@ -43,7 +43,9 @@
   >
     <option value="">Choose semester</option>
     {#each Array(8) as _, i}<option
-        disabled={!!year && Math.ceil((i + 1) / 2) !== Number(year)}
+        disabled={!!year &&
+          Math.ceil((i + 1) / 2) !== Number(year) &&
+          !(year === initialYear && String(i + 1) === initialSemester)}
         value={String(i + 1)}
       >
         Semester {i + 1}

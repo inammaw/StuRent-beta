@@ -285,7 +285,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   }
   const profile = await db
     .from("profiles")
-    .select("college_id,seen_at,campus_admin")
+    .select("college_id,seen_at,campus_admin,details")
     .eq("id", uid)
     .maybeSingle();
   check(profile.error);
@@ -302,7 +302,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       else details[k] = value;
     }
     try {
-      Object.assign(details, extraDetails(b));
+      Object.assign(details, extraDetails(b, profile.data.details));
     } catch (e) {
       reject(e instanceof Error ? e.message : "Check the profile links.");
     }

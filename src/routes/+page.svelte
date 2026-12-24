@@ -568,7 +568,7 @@
     const data = new FormData(form),
       val = (k: string) => String(data.get(k) || "").trim();
     if (!val("name")) throw Error("Enter a name.");
-    const extra = extraDetails(Object.fromEntries(data));
+    const extra = extraDetails(Object.fromEntries(data), me.details);
     if (hive?.demo) {
       me.name = val("name");
       me.details = {
@@ -992,7 +992,7 @@
       : await client.auth.signInWithOtp({
           email,
           options: {
-            shouldCreateUser: origin === "register",
+            shouldCreateUser: false,
             emailRedirectTo: location.origin + "/",
           },
         });
@@ -1027,10 +1027,16 @@
       string,
       string
     >;
-    if (code) {
+    if (code && mode === "login") {
       const email = form.elements.namedItem("email") as HTMLInputElement;
       if (email.reportValidity()) await requestCode(email.value.trim(), mode);
       return;
+    }
+    if (mode === "register") {
+      if (values.password?.length < 12)
+        throw Error("Choose a password with at least 12 characters.");
+      if (values.password !== values.confirmPassword)
+        throw Error("Passwords do not match. Please try again.");
     }
     const creds = { email: values.email.trim(), password: values.password };
     const result =
@@ -1984,6 +1990,12 @@
                 ? hive.privateFields?.roll
                 : undefined}
             />
+            {#if person.id === hive.me && !previewProfile && !person.details?.semester}
+              <p class="term-prompt">
+                <GraduationCap size={18} />Add your year and semester in Edit
+                profile to enable automatic term updates.
+              </p>
+            {/if}
             <div class="profile-actions">
               {#if person.id === hive.me && previewProfile}
                 <button class="soft" onclick={() => (previewProfile = false)}>
@@ -2792,10 +2804,21 @@
                 required
               />
             </label>
-            {#if mode === "register"}<small>
-                Use at least 12 characters. Verify your email with a one-time
-                code to register with your college.
-              </small>{/if}
+            {#if mode === "register"}
+              <small>
+                Use at least 12 characters. We’ll send a code to verify your
+                email.
+              </small>
+              <label>
+                Confirm password<input
+                  name="confirmPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  minlength="12"
+                  required
+                />
+              </label>
+            {/if}
             {#if mode === "login"}<button
                 type="button"
                 onclick={() => run(recover)}
@@ -2807,16 +2830,16 @@
                 ? "Please wait…"
                 : mode === "login"
                   ? "Sign in"
-                  : "Create account"}
+                  : "Send verification code"}
             </button>
-            <button
-              class="soft auth-method mt-3"
-              value="otp"
-              formnovalidate
-              disabled={busy}
-            >
-              <Mail size={20} aria-hidden="true" />Email me a code
-            </button>
+            {#if mode === "login"}<button
+                class="soft auth-method mt-3"
+                value="otp"
+                formnovalidate
+                disabled={busy}
+              >
+                <Mail size={20} aria-hidden="true" />Email me a code
+              </button>{/if}
           </form>{/key}
 
         {#if providerError}<button class="soft" onclick={() => loadProviders()}>
@@ -3004,6 +3027,10 @@
               placeholder="e.g. Computer Science"
             />
           </label>
+          <small>
+            Set your current term for automatic updates on May 31 and December
+            1. Your year advances on December 1.
+          </small>
           <div class="term-fields">
             <StudyTerm
               initialYear={me.details?.year}

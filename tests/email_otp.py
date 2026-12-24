@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright, expect
 import sys
 
 def check(browser, url):
-    for action in ('Sign in', 'Create account', 'password signup'):
+    for action in ('Sign in', 'password signup'):
         page = browser.new_page(viewport={'width': 360, 'height': 800}, service_workers='block')
         page.set_default_timeout(8000)
         page.clock.install()
@@ -35,14 +35,24 @@ def check(browser, url):
         click('Sign in' if action=='Sign in' else 'Create account')
         page.get_by_label('Email',exact=True).fill(email)
         if action=='password signup':
+            expect(page.get_by_role('button',name='Email me a code')).to_have_count(0)
+            click('Send verification code')
+            assert not calls
             page.get_by_label('Password',exact=True).fill('test-only-password')
+            page.get_by_label('Confirm password',exact=True).fill('not-the-same-password')
+            click('Send verification code')
+            expect(page.locator('dialog [role=alert]')).to_contain_text('Passwords do not match')
+            assert not calls
+            page.get_by_label('Confirm password',exact=True).fill('test-only-password')
             page.locator('dialog button.primary').click()
         else:
             click('Email me a code')
         code = page.get_by_label('Email code')
         expect(code).to_be_visible()
         if action!='password signup':
-            assert calls[0][0]=='otp' and calls[0][1]['create_user']==(action=='Create account')
+            assert calls[0][0]=='otp' and calls[0][1]['create_user'] is False
+        else:
+            assert calls[0][0]=='signup' and calls[0][1]['password']=='test-only-password'
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
         code.fill('999999')
         click('Verify code')

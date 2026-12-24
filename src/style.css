@@ -2257,3 +2257,13 @@ label.image-pick {
     font-size: 14px;
   }
 }
+.student .term-prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  background: #fff6d8;
+  font-size: 14px;
+  border-radius: 14px;
+  color: #5b4822;
+}

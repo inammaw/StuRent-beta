@@ -69,23 +69,36 @@ export function profileUrl(network: Network, value: unknown) {
     return "";
   }
 }
-export function academicTerm(year: unknown, semester: unknown) {
+export function savedTerm(year: unknown, semester: unknown) {
   return (
     typeof year === "string" &&
     typeof semester === "string" &&
     /^[1-4]$/.test(year) &&
-    /^[1-8]$/.test(semester) &&
+    /^[1-8]$/.test(semester)
+  );
+}
+export function academicTerm(year: unknown, semester: unknown) {
+  return (
+    savedTerm(year, semester) &&
     Math.ceil(Number(semester) / 2) === Number(year)
   );
 }
-export function extraDetails(data: Record<string, unknown>) {
+export function extraDetails(
+  data: Record<string, unknown>,
+  previous?: Record<string, string>,
+) {
   const details: Record<string, string> = {};
   const department = String(data.department || "").trim();
   if (department.length > 100)
     throw Error("Use up to 100 characters for your department.");
   if (department) details.department = department;
   if (data.year || data.semester) {
-    if (!academicTerm(data.year, data.semester))
+    // An automatic calendar rollover may have advanced only one field.
+    const unchanged =
+      savedTerm(data.year, data.semester) &&
+      data.year === previous?.year &&
+      data.semester === previous?.semester;
+    if (!unchanged && !academicTerm(data.year, data.semester))
       throw Error("Choose a year and a matching semester.");
     details.year = String(data.year);
     details.semester = String(data.semester);
