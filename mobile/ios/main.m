@@ -154,6 +154,16 @@ static BOOL secure(NSURL *url, NSString *host) {
         initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(BOOL))done {
     [self prompt:text cancel:YES completion:done];
 }
+- (void)webView:(WKWebView *)view runJavaScriptTextInputPanelWithPrompt:(NSString *)text
+        defaultText:(NSString *)value initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(NSString *))done {
+    if (self.presentedViewController) { done(nil); return; }
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"CamBuzz" message:text preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *field){ field.text = value; }];
+    __weak UIAlertController *weakAlert = alert;
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:^(UIAlertAction *a){ done(nil); }]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a){ done(weakAlert.textFields.firstObject.text); }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
 - (void)webView:(WKWebView *)view runJavaScriptAlertPanelWithMessage:(NSString *)text
         initiatedByFrame:(WKFrameInfo *)frame completionHandler:(void (^)(void))done {
     [self prompt:text cancel:NO completion:^(BOOL ok){done();}];

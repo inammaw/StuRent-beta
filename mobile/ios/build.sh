@@ -7,7 +7,7 @@ for sdk in iphoneos iphonesimulator; do
   bundle="$out/$sdk/Payload/CamBuzz.app"
   mkdir -p "$bundle"
   target=arm64-apple-ios16.0
-  if [[ "$sdk" == iphonesimulator ]]; then target="$target-simulator"; fi
+  if [[ "$sdk" == iphonesimulator ]]; then target="$(uname -m)-apple-ios16.0-simulator"; fi
   xcrun --sdk "$sdk" clang -target "$target" -isysroot "$(xcrun --sdk "$sdk" --show-sdk-path)" \
     -fobjc-arc -fmodules -Oz -Wall -Werror=implicit-function-declaration -framework UIKit -framework Foundation \
     -framework WebKit -framework AuthenticationServices main.m -o "$bundle/CamBuzz"

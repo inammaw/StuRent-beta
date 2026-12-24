@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -25,3 +25,5 @@ jobs:
             mobile/ios/build/CamBuzz-unsigned.ipa
             mobile/ios/build/CamBuzz-Simulator.zip
           if-no-files-found: error
+      - name: Launch smoke test on an iPhone simulator
+        run: bash mobile/ios/smoke.sh
