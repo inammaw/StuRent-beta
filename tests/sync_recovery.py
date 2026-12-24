@@ -28,7 +28,7 @@ try:
                 return route.fulfill(json=[event_pass])
             if path=="settings":
                 return route.fulfill(json={"external":{}})
-            if path=="claim_admin":
+            if path in ("claim_admin","platform_access"):
                 return route.fulfill(json=False)
             if path=="token":
                 return route.fulfill(json={"access_token":"fixture","refresh_token":"fixture",

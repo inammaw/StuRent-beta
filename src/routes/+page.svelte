@@ -1,4 +1,17 @@
 <script lang="ts">
+  import Platform from "../lib/Platform.svelte";
+  import CollegeRequest from "../lib/CollegeRequest.svelte";
+  let collegeRequest = $state.raw<CollegeRequest>();
+  let canManage = $state(false),
+    managing = $state(false);
+  function openPlatform() {
+    managing = true;
+    window.scrollTo(0, 0);
+  }
+  function leavePlatform() {
+    managing = false;
+    void run(connect);
+  }
   import Push from "../lib/Push.svelte";
   import ShareProfile from "../lib/ShareProfile.svelte";
   import Desk from "../lib/Desk.svelte";
@@ -125,7 +138,8 @@
     application = $state<{
       status: string;
       college?: string;
-      colleges: { id: string; name: string }[];
+      collegeName?: string;
+      colleges: { id: string; name: string; city?: string }[];
     }>(),
     enrolling = $state(false),
     feedback = $state("");
@@ -1056,28 +1070,30 @@
     const args = expanded
       ? "thread=" + encodeURIComponent(peer || room) + "&depth=" + historyDepth
       : "";
-    const [state, claim] = await Promise.all([
+    const [state, claim, access] = await Promise.all([
       api(args ? "state?" + args : "state"),
       login ? client.rpc("claim_admin") : null,
+      login ? client.rpc("platform_access") : null,
     ]);
     if (id !== version) return;
+    if (login) canManage = access?.data === true;
     if (claim?.error)
       throw Error("Unable to verify campus access. Please sign in again.");
     // A newly claimed invitation can change enrollment while the first read is in flight.
     const first = claim?.data && !state.admin ? await api("state") : state;
     const pages = [first];
-    let page = first;
-    for (let offset = 200; page.more; offset += 200) {
+    let batch = first;
+    for (let offset = 200; batch.more; offset += 200) {
       if (id !== version) return;
-      const parts = page.pending?.length
-        ? "&parts=" + page.pending.join(",")
+      const parts = batch.pending?.length
+        ? "&parts=" + batch.pending.join(",")
         : "";
-      page = await api(
+      batch = await api(
         "state?offset=" + offset + parts + (args ? "&" + args : ""),
       );
-      if (page.enroll || page.me !== first.me)
+      if (batch.enroll || batch.me !== first.me)
         throw Error("Your campus access changed. Please reload.");
-      pages.push(page);
+      pages.push(batch);
     }
     if (id !== version) return;
     const next = first.enroll ? first : mergePages(pages);
@@ -1086,9 +1102,11 @@
     enrolling = !!next.enroll;
     hive = enrolling ? null : next;
     if (enrolling) {
+      if (dialog?.open) dialog.close();
       application = next.application;
       return;
     }
+    if (page === "Admin" && !next.admin) go("Hive");
     if (
       room &&
       !next.posts.some(
@@ -1205,6 +1223,8 @@
     deviceStore.setItem("visited", "1");
     syncWarning = "";
     drafts.clear();
+    canManage = false;
+    managing = false;
     hive = null;
     enrolling = false;
     go("Hive");
@@ -1421,6 +1441,8 @@
         ) {
           version++;
           if (!hive?.demo) {
+            canManage = false;
+            managing = false;
             hive = null;
             enrolling = false;
             go("Hive");
@@ -2239,10 +2261,19 @@
 {#if offline}<div class="bg-amber-100 text-center py-2" role="status">
     Offline · Reconnect for college updates
   </div>{/if}
+{#if client}<CollegeRequest bind:this={collegeRequest} {client} />{/if}
 {#if loading || connecting}
   <main><BeeLoader /></main>
+{:else if canManage && managing}
+  <Platform {client} back={leavePlatform} />
 {:else if enrolling && application}
+  {#if canManage}<main>
+      <button class="primary" onclick={openPlatform}>
+        <Shield />Main admin
+      </button>
+    </main>{/if}
   <Registration
+    requestCollege={() => collegeRequest?.open()}
     {application}
     {busy}
     {error}
@@ -2277,6 +2308,9 @@
             Create account
           </button>
         </div>
+        <button class="college-link" onclick={() => collegeRequest?.open()}>
+          <GraduationCap />Request a college
+        </button>
       </div>
       <div class="welcome-art"><img src="/bee-animated.svg" alt="" /></div>
     </section>
@@ -2397,10 +2431,14 @@
                 {#if !i}<LayoutGrid />{/if}{item}
               </button>{/each}
           </div>
-          {#if hive.admin}<div class="rail quick">
-              <button class="soft" onclick={() => go("Admin")}>
-                <Settings />Campus admin
-              </button>
+          {#if canManage || hive.admin}<div class="rail quick">
+              {#if canManage}<button class="primary" onclick={openPlatform}>
+                  <Shield />Main admin
+                </button>{/if}
+              {#if hive.admin}
+                <button class="soft" onclick={() => go("Admin")}>
+                  <Settings />Campus admin
+                </button>{/if}
             </div>{/if}
           {#if today.length}
             <section class="agenda">
@@ -2740,6 +2778,9 @@
                   Exit classmate preview
                 </button>
               {:else if person.id === hive.me}
+                {#if canManage}<button class="primary" onclick={openPlatform}>
+                    <Shield />Main admin
+                  </button>{/if}
                 {#if hive.admin}<button
                     class="soft"
                     onclick={() => go("Admin")}
@@ -3785,6 +3826,13 @@
               </button>{/if}
           </form>{/key}
 
+        <button
+          class="college-link"
+          disabled={busy}
+          onclick={() => collegeRequest?.open()}
+        >
+          <GraduationCap />Request a college
+        </button>
         {#if providerError}<button class="soft" onclick={() => loadProviders()}>
             Retry loading other sign-in options
           </button>{/if}

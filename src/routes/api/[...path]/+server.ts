@@ -123,6 +123,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     if (error) {
       if (error.code === "23505")
         reject("Username unavailable. Choose a different username.", 409);
+      if (error.message === "College unavailable")
+        reject(
+          "This college is not accepting applications. Refresh the list and try again.",
+          409,
+        );
       if (error.message === "Invalid invitation")
         reject("This invite is invalid or expired. Remove it to continue.");
       reject(
@@ -157,7 +162,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       // These reads share the authenticated RLS context. Only the user's college is visible.
       db
         .from("profiles")
-        .select("college_id,seen_at,campus_admin")
+        .select("college_id,seen_at,campus_admin,admin_until")
         .eq("id", uid)
         .maybeSingle(),
       wanted
@@ -262,7 +267,9 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     ]);
     return c.json({
       privateFields: hidden.data?.fields || {},
-      admin: profile.data.campus_admin,
+      admin:
+        profile.data.campus_admin &&
+        Date.parse(profile.data.admin_until) > Date.now(),
       me: uid,
       hive: college.data?.name,
       demo: false,

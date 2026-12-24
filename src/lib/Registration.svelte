@@ -6,6 +6,7 @@
     application,
     busy,
     submit,
+    requestCollege,
     check,
     logout,
     error,
@@ -13,10 +14,12 @@
     application: {
       status: string;
       college?: string;
-      colleges: { id: string; name: string }[];
+      collegeName?: string;
+      colleges: { id: string; name: string; city?: string }[];
     };
     busy: boolean;
     submit: (form: HTMLFormElement) => void;
+    requestCollege: () => void;
     check: () => void;
     logout: () => void;
     error: string;
@@ -53,20 +56,27 @@
       <div>
         <small><ShieldCheck size={16} /> Student verification</small>
         <h1>
-          {application.status === "pending"
-            ? "Awaiting approval"
-            : "Join your college"}
+          {application.status === "suspended"
+            ? "Campus suspended"
+            : application.status === "pending"
+              ? "Awaiting approval"
+              : "Join your college"}
         </h1>
       </div>
       <img src="/bee-animated.svg" alt="" />
     </header>
-    {#if application.status === "pending"}
+    {#if application.status === "suspended"}<div class="pending">
+        Access to your college is temporarily suspended. Contact your campus
+        administrator.<button class="soft" onclick={check}>Check status</button>
+      </div>
+    {:else if application.status === "pending"}
       <div class="pending">
         <h2><Clock /> Application submitted</h2>
         <p>
-          An administrator at {application.colleges.find(
-            (c) => c.id === application.college,
-          )?.name || "your college"} will review your ID. Your hive opens after approval.
+          An administrator at {application.collegeName ||
+            application.colleges.find((c) => c.id === application.college)
+              ?.name ||
+            "your college"} will review your ID. Your hive opens after approval.
         </p>
         <button class="primary" disabled={busy} onclick={check}>
           Check status
@@ -76,10 +86,10 @@
       <div class="pending">
         No colleges are accepting registrations right now. <button
           class="soft"
-          onclick={check}
+          onclick={requestCollege}
         >
-          Refresh
-        </button>
+          Request a college
+        </button> <button class="soft" onclick={check}> Refresh </button>
       </div>
     {:else}
       <form
@@ -92,27 +102,23 @@
             Your application was declined. Check your details and submit a clear
             student ID to apply again.
           </p>{/if}
-        {#if application.colleges.length === 1}
-          <div class="college">
-            <small>College</small><strong>
-              {application.colleges[0].name}
-            </strong>
-          </div>
-          <input
-            type="hidden"
-            name="college"
-            value={application.colleges[0].id}
-          />
-        {:else}
+        <div class="college-picker">
           <label>
             College<select name="college" required>
               <option value="">Choose your college</option>
               {#each application.colleges as c}<option value={c.id}>
-                  {c.name}
+                  {c.name}{c.city ? " · " + c.city : ""}
                 </option>{/each}
             </select>
           </label>
-        {/if}
+          <small>
+            Your application goes only to this college. Your campus opens after
+            approval.
+          </small>
+          <button type="button" class="college-link" onclick={requestCollege}>
+            Can’t find it? Request a college
+          </button>
+        </div>
         <div class="pair">
           <label>
             Full name<input
@@ -188,15 +194,16 @@
     margin: auto;
   }
   section {
-    background: white;
+    background: var(--surface, white);
     border-radius: 26px;
     overflow: hidden;
-    border: 1px solid #e9e4d9;
+    border: 1px solid var(--border);
     margin-top: 22px;
   }
   header {
     position: static;
     background: #ffe47c;
+    color: #232016;
     padding: 22px 5%;
     display: flex;
     align-items: center;
@@ -237,7 +244,7 @@
   small {
     line-height: 1.5;
   }
-  .college {
+  .college-picker {
     display: grid;
     gap: 4px;
     line-height: 1.3;

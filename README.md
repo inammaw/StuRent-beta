@@ -10,7 +10,7 @@ Use Node 24.5+ and npm. Copy .env.example to .env and set ORIGIN to the exact br
     npm run build
     npm start
 
-Open http://localhost:3000. For development use npm run dev. The public site always requires sign-in. Only the loopback test runner uses synthetic data. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
+Open http://localhost:3000. For development use npm run dev. Campus content requires sign-in and an approved membership. Only the loopback test runner uses synthetic data. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
 
 ## Enable student access
 
@@ -24,22 +24,7 @@ Create a college and reserve its administrator as described under Campus adminis
 
 Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the application. Approval copies department, year and semester to the campus profile and roll number to owner-only storage. Students may edit these fields. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.
 
-```sql
-insert into public.colleges(name, domain)
-values ('Example College', 'students.example.edu') returning id;
-```
-
-For a single-use invitation replace COLLEGE_UUID with the returned ID and run the following privately. Share the returned code directly with the intended student. It expires after seven days and marks the application as invited.
-
-```sql
-with token as (select replace(gen_random_uuid()::text,'-','') as code),
-issued as (
-  insert into campus_private.invites(code_hash,college_id)
-  select sha256(convert_to(code,'UTF8')), 'COLLEGE_UUID'::uuid from token
-  returning expires_at
-)
-select code, expires_at from token cross join issued;
-```
+Create a single-use student invitation from Campus admin. Share the code privately with the intended applicant. It expires after seven days.
 
 ## Media
 
@@ -57,7 +42,7 @@ Set the site root and the password recovery redirect ending in /?recover=1 in Su
 
 ## Tests
 
-Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089 and 3093 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, and a mobile marketplace exchange.
+Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089, 3093 and 3095 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, a mobile marketplace exchange, college requests, registration selection and annual appointments.
 
 Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
 
@@ -74,14 +59,30 @@ Social icons from Font Awesome Free by Fonticons, Inc. are licensed under CC BY 
 - 8 1516035069371-29a1b244cc32
 - 9 1519389950473-47ba0277781c
 
+## Main administration
+
+Apply migrations through `20261230090000_college_control.sql` in order. Keep email confirmation enabled. To bootstrap a separate installation, confirm the intended owner's identity, copy their account UUID from Supabase Auth, then run this privately as a database operator. Check that it returns exactly one account.
+
+```sql
+insert into campus_private.platform_owners(account)
+select id from auth.users
+where id = 'VERIFIED_ACCOUNT_UUID'::uuid and email_confirmed_at is not null
+returning account;
+```
+
+The role follows the verified account UUID, independently of any campus role. Revoke by deleting that specific row from `campus_private.platform_owners`. Sign in again and open **Main admin** from My Hive, your own profile or registration.
+
+- Select **Add college** or review a submission under **Requests**. Anyone can request a college from sign-in, sign-up or registration. Verify the institution and contact independently. Approval creates a college without granting any role to the requester.
+- Choose a member of that college for an immediate appointment, or reserve the role for a verified email. Contact the nominee separately. Reservations send no email and expire in 14 days. Sign-in with that verified address activates the appointment and replaces any current administrator. Members and pending applicants of other colleges cannot be appointed.
+- **Term review** lists vacancies and terms ending within 30 days. Each appointment or renewal starts a year from activation. Expiry or revocation closes admissions until a replacement takes office. Existing campuses start with a year from migration. The main administrator has no annual expiry.
+- **Pause admissions** keeps the campus available to existing members. **Suspend campus** blocks campus access until reopened. Suspension preserves records. **Activity** shows the latest 100 management actions. Resolved college requests are purged after 90 days.
+- Students select an open, staffed campus by name and location. Membership and approval are bound to the campus UUID. Main administration grants access to institutional details, counts and a campus-specific candidate search. It does not grant access to other campuses' messages, ID photos or feeds.
+
+Run `tests/college-control.sql` against a migrated staging project for rollback-only lifecycle and isolation checks.
+
 ## Campus administration
 
-A database operator can reserve the initial role for a specific verified email in each campus. Run privately with the correct address and campus ID.
-
-    insert into campus_private.admin_invites(address,campus)
-    values (lower('administrator@example.edu'), 'COLLEGE_UUID');
-
-The signed-in account claims its reservation once via claim_admin(). Campus admin appears in My Hive and Account. The dashboard provides one-use student invitations, publisher verification, report resolution, reversible content hiding and an audit trail. A verified publisher can pin an announcement but has no campus administrator privileges. Private rooms and direct messages are outside the campus content dashboard.
+Campus admin appears in My Hive and Account. The dashboard provides one-use student invitations, publisher verification, report resolution, reversible content hiding and an audit trail. A verified publisher can pin an announcement but has no campus administrator privileges. Private rooms and direct messages are outside the campus content dashboard.
 
 Use Messages → New group, then Conversation options → Manage room to add students. Room creators control admin appointments. Room admins can moderate messages, approve join requests, remove regular members, and switch posting to admins only. Club leaders have the same chat controls.
 

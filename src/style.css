@@ -3021,3 +3021,28 @@ label.image-pick {
     display: none;
   }
 }
+.college-link {
+  font-size: 14px;
+  padding: 10px 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.welcome .college-link {
+  margin-top: 12px;
+}
+.college-picker {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--tint, #fff9df);
+  min-width: 0;
+}
+.college-picker select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.college-picker small {
+  display: block;
+}

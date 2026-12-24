@@ -16,7 +16,7 @@ def check(browser, url):
             path = req.url.split('?')[0].split('/')[-1]
             if path == 'settings':
                 return route.fulfill(json={'external': {}})
-            if path == 'claim_admin':
+            if path in ('claim_admin','platform_access'):
                 return route.fulfill(json=False)
             body = req.post_data_json
             calls.append((path, body))
