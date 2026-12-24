@@ -1973,3 +1973,114 @@ dialog::backdrop {
     text-align: left;
   }
 }
+
+.action-tip {
+  position: fixed;
+  inset: auto;
+  z-index: 100;
+  margin: 0;
+  border: 0;
+  border-radius: 9px;
+  padding: 7px 11px;
+  background: #24211a;
+  color: #fffef7;
+  box-shadow: 0 4px 12px #20160422;
+  font:
+    600 13px/1.4 DM,
+    sans-serif;
+  max-width: calc(100vw - 16px);
+  pointer-events: none;
+  animation: tip-in 0.12s ease-out 0.2s backwards;
+}
+@keyframes tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+.sheet-byline button.mini-action {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+}
+.sheet-byline .mini-action svg,
+.calendar-tools svg,
+.memberline button svg {
+  width: 18px;
+  height: 18px;
+}
+.sheet-byline .mini-action:is(:hover, :focus-visible) {
+  background: #ffe579;
+  color: #2e2410;
+}
+.sheet-byline .mini-action[aria-label="Report"]:is(:hover, :focus-visible) {
+  background: #ffe8e0;
+  color: #a13020;
+}
+.calendar-tools a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.startup {
+  min-height: calc(100svh - 110px);
+  padding: 24px 0;
+  gap: 10px;
+}
+.startup .startup-status {
+  font-weight: 650;
+  margin: 0;
+}
+.startup-progress {
+  margin: 4px 0 6px;
+}
+.campus-line {
+  height: 3em;
+  max-width: 32ch;
+  color: #635d51;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+.campus-line span {
+  display: block;
+  animation: line-in 0.38s ease-out;
+}
+@keyframes line-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+.auth-progress {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #fffefa;
+  overflow: auto;
+  animation: wait-in 0.18s ease 0.4s backwards;
+}
+@keyframes wait-in {
+  from {
+    opacity: 0;
+  }
+}
+.auth-progress .startup {
+  min-height: 100%;
+  gap: 6px;
+  padding: 18px;
+}
+.auth-progress .startup-art {
+  width: min(100%, 260px);
+}
+.auth-progress .startup h1 {
+  font-size: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .campus-line span,
+  .action-tip,
+  .auth-progress {
+    animation: none;
+  }
+}

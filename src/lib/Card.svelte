@@ -7,6 +7,7 @@
     MessageCircle,
     Users,
   } from "@lucide/svelte";
+  import { hint } from "./hint";
   import type { Post, State } from "./project";
   interface Props {
     post: Post;
@@ -80,6 +81,8 @@
         alt={post.title}
       />{/if}
     <button
+      {@attach hint}
+      data-hint={liked ? "Unlike" : "Like this post"}
       aria-label="Like"
       aria-pressed={liked}
       class={{ filled: liked }}
@@ -137,6 +140,8 @@
   {/if}
   <button
     class={["save circle", { filled: saved }]}
+    {@attach hint}
+    data-hint={saved ? "Remove from saved" : "Save for later"}
     aria-label={saved ? "Unsave" : "Save"}
     onclick={() => toggle(post, "save")}
   >

@@ -2,10 +2,20 @@
   import { preventDefault } from "svelte/legacy";
 
   import { onMount, tick } from "svelte";
+  import BeeLoader from "../lib/BeeLoader.svelte";
+  import { hint } from "../lib/hint";
   import Admin from "../lib/Admin.svelte";
   import { fly } from "svelte/transition";
 
   import {
+    Link2,
+    Reply,
+    Trash2,
+    UserMinus,
+    Shield,
+    Check,
+    Eye,
+    CalendarPlus,
     Ellipsis,
     MapPin,
     Megaphone,
@@ -77,6 +87,7 @@
     kind = $state<Section>("Hive"),
     hive = $state<State | null>(null),
     loading = $state(true),
+    connecting = $state(false),
     busy = $state(false),
     error = $state(""),
     mode = $state(""),
@@ -742,9 +753,17 @@
     if (!response.ok) throw Error(result.error);
     return result;
   }
-  async function refresh() {
+  async function refresh(login = false) {
     const id = ++version;
-    const next = await api("state");
+    const [state, claim] = await Promise.all([
+      api("state"),
+      login ? client.rpc("claim_admin") : null,
+    ]);
+    if (id !== version) return;
+    if (claim?.error)
+      throw Error("Unable to verify campus access. Please sign in again.");
+    // A newly claimed invitation can change enrollment while the first read is in flight.
+    const next = claim?.data && !state.admin ? await api("state") : state;
     for (let offset = 200; next.more; offset += 200) {
       if (id !== version) return;
       const part = await api("state?offset=" + offset);
@@ -792,10 +811,13 @@
   async function connect() {
     dialog.close();
     go("Hive");
-    const claim = await client.rpc("claim_admin");
-    if (claim.error)
-      throw Error("Unable to verify campus access. Please sign in again.");
-    await refresh();
+    connecting = true;
+    try {
+      await refresh(true);
+    } finally {
+      connecting = false;
+    }
+    if (!hive) return;
     if (!channel) {
       channel = client
         .channel("hive")
@@ -845,13 +867,7 @@
     }
   }
   async function socialLogin(provider: "google" | "apple" | "azure") {
-    const settings = await fetch(url + "/auth/v1/settings", {
-      headers: { apikey: key },
-    });
-    if (!settings.ok)
-      throw Error("Unable to check sign-in availability. Please retry.");
-    const config = await settings.json();
-    if (!config.external?.[provider])
+    if (!providers[provider])
       throw Error(
         "This sign-in method is not available yet. Please use email.",
       );
@@ -1470,16 +1486,8 @@
 {#if offline}<div class="bg-amber-100 text-center py-2" role="status">
     Offline · Reconnect for college updates
   </div>{/if}
-{#if loading}
-  <main>
-    <section class="startup">
-      <div class="startup-art"><img src="/bee-animated.svg" alt="" /></div>
-      <h1>StuRent</h1>
-      <p>Events, clubs and student exchanges in your college hive.</p>
-      <div class="startup-progress"><span></span></div>
-      <p role="status">Opening your hive…</p>
-    </section>
-  </main>
+{#if loading || connecting}
+  <main><BeeLoader /></main>
 {:else if !hive}
   <main>
     <section class="welcome">
@@ -1533,6 +1541,7 @@
       <div class="tools">
         <button
           class="circle"
+          {@attach hint}
           aria-label="Messages"
           onclick={() => go("Inbox")}
         >
@@ -1540,6 +1549,7 @@
         </button>
         <button
           class="circle"
+          {@attach hint}
           aria-label="Notifications"
           onclick={() => {
             show("alerts");
@@ -1550,6 +1560,7 @@
         </button>
         <button
           class="profile"
+          {@attach hint}
           aria-label="Account"
           onclick={() => profile(hive!.me)}
         >
@@ -1837,20 +1848,20 @@
                     activeTab = "Posts";
                   }}
                 >
-                  View as classmate
+                  <Eye />View as classmate
                 </button>
                 <button class="soft" onclick={() => show("settings")}>
                   <Settings />Settings
                 </button>
               {:else}
                 <button class="primary" onclick={() => chat(profileId)}>
-                  Message
+                  <MessageCircle />Message
                 </button>
                 <button onclick={() => run(() => act("block", profileId))}>
-                  {own("block", profileId) ? "Unblock" : "Block"}
+                  <Ban />{own("block", profileId) ? "Unblock" : "Block"}
                 </button>
                 <button onclick={() => run(() => act("report", profileId))}>
-                  Report
+                  <Flag />Report
                 </button>
               {/if}
             </div>
@@ -1997,7 +2008,7 @@
                     </span>
                   </button>
                   <details class="chatmenu" bind:this={menu}>
-                    <summary aria-label="Conversation options">
+                    <summary {@attach hint} aria-label="Conversation options">
                       <Ellipsis />
                     </summary>
                     <div>
@@ -2101,6 +2112,7 @@
                       placeholder="Search messages"
                       bind:value={within}
                     /><button
+                      {@attach hint}
                       aria-label="Close search"
                       onclick={() => {
                         searching = false;
@@ -2173,8 +2185,15 @@
                               ? "Read"
                               : "Sent"
                             : ""}
-                          <button onclick={() => (reply = m.id)}>Reply</button>
+                          <button
+                            {@attach hint}
+                            data-hint="Reply to this message"
+                            onclick={() => (reply = m.id)}
+                          >
+                            <Reply />Reply
+                          </button>
                           {#if m.sender !== hive.me}<button
+                              {@attach hint}
                               aria-label="Report message"
                               onclick={() => {
                                 reportTarget = m.sender;
@@ -2508,6 +2527,13 @@
           : ""}
 >
   {#if ["login", "register", "enroll"].includes(mode)}
+    {#if busy && !loading && !connecting}<div class="auth-progress">
+        <BeeLoader
+          status={mode === "enroll"
+            ? "Joining your college…"
+            : "Checking your account…"}
+        />
+      </div>{/if}
     <div class="auth-art">
       <span>StuRent</span><img src="/bee-animated.svg" alt="" />
     </div>
@@ -2520,7 +2546,13 @@
               ? "Create account"
               : "Join your college"}
         </h2>
-        <button aria-label="Close" onclick={() => dialog.close()}><X /></button>
+        <button
+          {@attach hint}
+          aria-label="Close"
+          onclick={() => dialog.close()}
+        >
+          <X />
+        </button>
       </div>
       {#key mode}<form
           onsubmit={preventDefault((e) =>
@@ -2670,6 +2702,7 @@
       </h2>
       <button
         class="circle"
+        {@attach hint}
         aria-label="Close"
         onclick={() => {
           if (!dirty || confirm("Discard your unsaved changes?"))
@@ -3069,15 +3102,23 @@
             {@render avatar(p.owner)}{name(p.owner)}
           </button>
           <button
+            class="mini-action"
+            aria-label="Copy link"
+            data-hint="Copy link"
+            {@attach hint}
             onclick={() =>
               run(async () => {
                 await navigator.clipboard.writeText(location.href);
                 feedback = "Link copied";
               })}
           >
-            Copy link
+            {#if feedback === "Link copied"}<Check />{:else}<Link2 />{/if}
           </button>
           {#if p.owner === hive.me && !p.privateGroup}<button
+              class="mini-action"
+              aria-label="Edit"
+              data-hint="Edit details"
+              {@attach hint}
               onclick={() => {
                 editing = p;
                 listType = p.info?.listingType || "Selling";
@@ -3085,14 +3126,18 @@
                 show("compose");
               }}
             >
-              Edit
+              <Pencil />
             </button>{:else if p.owner !== hive.me}<button
+              class="mini-action"
+              aria-label="Report"
+              data-hint="Report to campus admin"
+              {@attach hint}
               onclick={() => run(() => act("report", undefined, p.id))}
             >
-              Report
+              <Flag />
             </button>{/if}
         </div>
-        {#if feedback}<small>{feedback}</small>{/if}
+        {#if feedback}<small role="status">{feedback}</small>{/if}
         {#if p.start || p.place}<div class="sheet-facts">
             {#if p.start}<div>
                 <CalendarDays />
@@ -3206,11 +3251,11 @@
               class="rail calendar-tools"
             >
               <a href={ics(p)} download="campus-event.ics">
-                Add to calendar
+                <CalendarPlus />Add to calendar
               </a><button
                 onclick={() => run(() => act("reminder", undefined, p.id))}
               >
-                {own("reminder", undefined, p.id)
+                <Bell />{own("reminder", undefined, p.id)
                   ? "Remove reminder"
                   : "Remind me in app · 30 min"}
               </button>
@@ -3307,7 +3352,7 @@
                       ),
                     )}
                 >
-                  {m.role === "leader" ? "Demote" : "Make admin"}
+                  <Shield />{m.role === "leader" ? "Demote" : "Make admin"}
                 </button>{/if}
               {#if leads(p) && m.uid !== hive.me && (p.owner === hive.me || m.role !== "leader")}<button
                   class="danger"
@@ -3320,7 +3365,7 @@
                       );
                   }}
                 >
-                  Remove
+                  <UserMinus />Remove
                 </button>{/if}
             </div>
           {/each}
@@ -3337,7 +3382,13 @@
               .reverse() as r}<blockquote>
                 {name(r.actor)} · {r.body}
               </blockquote>{/each}
-            <button onclick={() => (thread = a.id)}>Reply</button>{/each}
+            <button
+              {@attach hint}
+              data-hint="Reply to this comment"
+              onclick={() => (thread = a.id)}
+            >
+              <Reply />Reply
+            </button>{/each}
           {#if thread}<button onclick={() => (thread = "")}>
               Replying to {activity
                 .find((a) => a.id === thread)
@@ -3397,7 +3448,7 @@
               class="soft danger"
               onclick={() => run(() => remove(p))}
             >
-              {p.privateGroup
+              <Trash2 />{p.privateGroup
                 ? "Delete group"
                 : p.kind === "Clubs"
                   ? "Delete club"

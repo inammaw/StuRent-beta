@@ -87,59 +87,74 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       );
     return c.json({ ok: true });
   }
-  const profile = await db
-    .from("profiles")
-    .select("college_id,seen_at,campus_admin")
-    .eq("id", uid)
-    .maybeSingle();
-  check(profile.error);
-  if (!profile.data) return c.json({ enroll: true });
-  const college_id = profile.data.college_id;
-  const folder = college_id + "/" + uid;
   if (action === "state") {
     const offset = Math.max(0, Number(c.req.query("offset")) || 0);
-    const [college, people, posts, messages, activity, requests, ...marks] =
-      await Promise.all([
-        db.from("colleges").select("name").eq("id", college_id).single(),
+    const [
+      profile,
+      hidden,
+      college,
+      people,
+      posts,
+      messages,
+      activity,
+      requests,
+      ...marks
+    ] = await Promise.all([
+      // These reads share the authenticated RLS context. Only the user's college is visible.
+      db
+        .from("profiles")
+        .select("college_id,seen_at,campus_admin")
+        .eq("id", uid)
+        .maybeSingle(),
+      db
+        .from("private_details")
+        .select("fields")
+        .eq("profile_id", uid)
+        .maybeSingle(),
+      db.from("colleges").select("name").maybeSingle(),
+      db
+        .from("profiles")
+        .select("id,name:display_name,details,official,avatar_path")
+        .order("id")
+        .range(offset, offset + 199),
+      db
+        .from("posts")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(offset, offset + 199),
+      db
+        .from("messages")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(offset, offset + 199),
+      db
+        .from("activity")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(offset, offset + 199),
+      db
+        .from("market_requests")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .order("id")
+        .range(offset, offset + 199),
+      ...Object.values(tables).map((t) =>
         db
-          .from("profiles")
-          .select("id,name:display_name,details,official,avatar_path")
-          .order("id")
-          .range(offset, offset + 199),
-        db
-          .from("posts")
+          .from(t)
           .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
+          .order(t === "club_members" ? "club_id" : "post_id")
+          .order("profile_id")
           .range(offset, offset + 199),
-        db
-          .from("messages")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
-          .range(offset, offset + 199),
-        db
-          .from("activity")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
-          .range(offset, offset + 199),
-        db
-          .from("market_requests")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .order("id")
-          .range(offset, offset + 199),
-        ...Object.values(tables).map((t) =>
-          db
-            .from(t)
-            .select("*")
-            .order(t === "club_members" ? "club_id" : "post_id")
-            .order("profile_id")
-            .range(offset, offset + 199),
-        ),
-      ]);
+      ),
+    ]);
+    check(profile.error);
+    if (!profile.data) return c.json({ enroll: true });
+    const college_id = profile.data.college_id;
     for (const result of [
+      hidden,
       college,
       people,
       posts,
@@ -149,12 +164,6 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ...marks,
     ])
       check(result.error);
-    const hidden = await db
-      .from("private_details")
-      .select("fields")
-      .eq("profile_id", uid)
-      .maybeSingle();
-    check(hidden.error);
     return c.json({
       privateFields: hidden.data?.fields || {},
       admin: profile.data.campus_admin,
@@ -225,6 +234,15 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ),
     });
   }
+  const profile = await db
+    .from("profiles")
+    .select("college_id,seen_at,campus_admin")
+    .eq("id", uid)
+    .maybeSingle();
+  check(profile.error);
+  if (!profile.data) return c.json({ enroll: true });
+  const college_id = profile.data.college_id;
+  const folder = college_id + "/" + uid;
   if (action === "profile") {
     const details: Record<string, string> = {},
       fields: Record<string, string> = {};
