@@ -4,11 +4,16 @@
   import { onMount, tick } from "svelte";
   import BeeLoader from "../lib/BeeLoader.svelte";
   import { hint } from "../lib/hint";
+  import ProfileInfo from "../lib/ProfileInfo.svelte";
+  import BrandIcon from "../lib/BrandIcon.svelte";
+  import StudyTerm from "../lib/StudyTerm.svelte";
+  import { networks, extraDetails } from "../lib/profile";
   import Registration from "../lib/Registration.svelte";
   import Admin from "../lib/Admin.svelte";
   import { fly } from "svelte/transition";
 
   import {
+    Mail,
     Link2,
     Reply,
     Trash2,
@@ -563,14 +568,16 @@
     const data = new FormData(form),
       val = (k: string) => String(data.get(k) || "").trim();
     if (!val("name")) throw Error("Enter a name.");
+    const extra = extraDetails(Object.fromEntries(data));
     if (hive?.demo) {
       me.name = val("name");
       me.details = {
+        ...extra,
         bio: val("bio"),
         course: val("course"),
         interests: val("interests"),
       };
-      hive.privateFields = {};
+      hive.privateFields = { roll: val("roll") };
       for (const k of ["bio", "course", "interests"])
         if (data.get(k + "Private")) {
           hive.privateFields[k] = val(k);
@@ -1971,6 +1978,12 @@
                   {interest.trim()}
                 </span>{/each}
             </div>
+            <ProfileInfo
+              details={person.details}
+              roll={person.id === hive.me && !previewProfile
+                ? hive.privateFields?.roll
+                : undefined}
+            />
             <div class="profile-actions">
               {#if person.id === hive.me && previewProfile}
                 <button class="soft" onclick={() => (previewProfile = false)}>
@@ -2797,12 +2810,12 @@
                   : "Create account"}
             </button>
             <button
-              class="soft mt-3"
+              class="soft auth-method mt-3"
               value="otp"
               formnovalidate
               disabled={busy}
             >
-              Email me a code
+              <Mail size={20} aria-hidden="true" />Email me a code
             </button>
           </form>{/key}
 
@@ -2816,11 +2829,11 @@
           >
             {#if providers.google}
               <button
-                class="soft"
+                class="soft auth-method"
                 disabled={busy}
                 onclick={() => run(() => socialLogin("google"))}
               >
-                Continue with Google
+                <BrandIcon name="google" />Continue with Google
               </button>{/if}
             {#if providers.apple}
               <button
@@ -2981,11 +2994,36 @@
               pattern="[A-Za-z][A-Za-z0-9_]&#123;2,23&#125;"
             />
           </label>{/if}
+        <fieldset class="academic-edit">
+          <legend>College details</legend>
+          <label>
+            Department<input
+              name="department"
+              maxlength="100"
+              value={me.details?.department || ""}
+              placeholder="e.g. Computer Science"
+            />
+          </label>
+          <div class="term-fields">
+            <StudyTerm
+              initialYear={me.details?.year}
+              initialSemester={me.details?.semester}
+            />
+          </div>
+          <label>
+            Roll number · Only me<input
+              name="roll"
+              maxlength="40"
+              value={hive?.privateFields?.roll || ""}
+            />
+          </label>
+        </fieldset>
+        <h3 class="edit-heading">About you</h3>
         <small> Choose “Only me” for details you want to keep private. </small>
         {#each ["course", "bio", "interests"] as k}<div class="fieldpair">
             <label>
               {k === "course"
-                ? "Course and year"
+                ? "Course or specialisation"
                 : k === "bio"
                   ? "About me"
                   : "Interests"}<input
@@ -3005,6 +3043,27 @@
               </select>
             </label>
           </div>{/each}
+        <fieldset class="social-edit">
+          <legend>Profile links</legend>
+          <small>
+            Share links with your college. Leave a field blank to hide it.
+          </small>
+          {#each networks as n}
+            <label>
+              <span><BrandIcon name={n.key} />{n.label}</span>
+              <input
+                type="text"
+                inputmode="url"
+                autocapitalize="none"
+                spellcheck="false"
+                name={n.key}
+                maxlength="256"
+                value={me.details?.[n.key] || ""}
+                placeholder={n.hint}
+              />
+            </label>
+          {/each}
+        </fieldset>
         <button class="primary" disabled={busy}>Save profile</button>
       </form>
     {:else if mode === "settings" && hive}

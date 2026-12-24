@@ -9,19 +9,23 @@ Object.assign(process.env, {
 const raw = global.fetch,
   posts = [],
   keys = new Set();
-let avatar;
+let avatar, details, fields;
 global.fetch = async (input, opts) => {
   const r = new Request(input, opts);
   const path = new URL(r.url).pathname;
   if (path === "/auth/v1/user") return Response.json({ id: "student" });
   if (path === "/rest/v1/profiles") {
     if (r.method === "PATCH") {
-      avatar = (await r.json()).avatar_path;
+      ({ avatar_path: avatar, details } = await r.json());
       return new Response(null, { status: 204 });
     }
     return Response.json([
       { id: "student", college_id: "college", avatar_path: avatar },
     ]);
+  }
+  if (path === "/rest/v1/private_details" && r.method === "POST") {
+    fields = (await r.json()).fields;
+    return new Response(null, { status: 201 });
   }
   if (path === "/rest/v1/posts") {
     if (r.method === "POST") {
@@ -59,6 +63,12 @@ for (const kind of ["Market", "Events", "Clubs", "profile"]) {
   for (const [k, v] of Object.entries({
     kind,
     name: "Test",
+    year: "3",
+    semester: "5",
+    department: "Math",
+    roll: "R35",
+    instagram: "@cam.buzz",
+    portfolio: "example.org",
     title: "Books",
     body: "Study",
     tag: "Math",
@@ -77,6 +87,29 @@ const state = await (
   await raw(process.env.ORIGIN + "/api/state", { headers })
 ).json();
 assert.equal(keys.size, 4);
+assert.equal(details.instagram, "https://instagram.com/cam.buzz");
+assert.equal(details.portfolio, "https://example.org/");
+assert.equal(details.semester, "5");
+assert.equal(details.roll, undefined);
+assert.equal(fields.roll, "R35");
+for (const bad of [
+  "https://github.com.bad.example/name",
+  "javascript:alert(1)",
+]) {
+  const body = new FormData();
+  body.set("name", "Student");
+  body.set("github", bad);
+  assert.equal(
+    (
+      await raw(process.env.ORIGIN + "/api/profile", {
+        method: "POST",
+        headers,
+        body,
+      })
+    ).status,
+    400,
+  );
+}
 assert.equal(state.posts.length, 3);
 assert.match(state.people[0].avatar, /signed\/college\/student\/avatars\/sb-/);
 for (const post of state.posts)

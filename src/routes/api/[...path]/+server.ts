@@ -1,3 +1,4 @@
+import { academicTerm, extraDetails } from "../../../lib/profile";
 import sharp from "sharp";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -79,6 +80,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     : {};
   if (!b || typeof b !== "object") reject("Invalid form");
   if (action === "enroll") {
+    if (!academicTerm(b.year, b.semester))
+      reject("Choose a matching year and semester.");
     if (!(b.image instanceof File) || !b.image.size)
       reject("Choose a student ID photo.");
     const input = sharp(Buffer.from(await b.image.arrayBuffer()), {
@@ -298,6 +301,12 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       if (b[k + "Private"]) fields[k] = value;
       else details[k] = value;
     }
+    try {
+      Object.assign(details, extraDetails(b));
+    } catch (e) {
+      reject(e instanceof Error ? e.message : "Check the profile links.");
+    }
+    if (typeof b.roll === "string") fields.roll = b.roll.trim().slice(0, 40);
     const avatar_path =
       b.image instanceof File && b.image.size
         ? await upload(db, b.image, folder + "/avatars")

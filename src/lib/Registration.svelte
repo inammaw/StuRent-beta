@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StudyTerm from "./StudyTerm.svelte";
   import { Camera, Clock, ShieldCheck, ArrowRight } from "@lucide/svelte";
   import { onDestroy } from "svelte";
   let {
@@ -140,24 +141,7 @@
           <label>
             Department<input name="department" required maxlength="100" />
           </label>
-          <label>
-            Year<select name="year" required>
-              <option value="">
-                Choose year
-              </option>{#each Array(8) as _, i}<option value={i + 1}>
-                  Year {i + 1}
-                </option>{/each}
-            </select>
-          </label>
-          <label>
-            Semester<select name="semester" required>
-              <option value="">
-                Choose semester
-              </option>{#each Array(16) as _, i}<option value={i + 1}>
-                  Semester {i + 1}
-                </option>{/each}
-            </select>
-          </label>
+          <StudyTerm required />
         </div>
         <label>
           Invite code (optional)<input
@@ -184,8 +168,9 @@
         </label>
         <small>
           Only your college administrators can review your ID. The photo is
-          removed after their decision. Classmates can find you by name or
-          @username once approved.
+          removed after their decision. Your department, year and semester
+          appear on your campus profile. Your roll number stays private after
+          approval. Classmates can find you by name or @username once approved.
         </small>
         <button class="primary" disabled={busy}>
           {busy ? "Submitting…" : "Submit for approval"}<ArrowRight size={18} />

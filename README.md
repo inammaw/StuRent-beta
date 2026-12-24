@@ -20,7 +20,7 @@ Enable email confirmation in Supabase Auth, set the Site URL and allow the exact
 
 Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
 
-Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the active record. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.
+Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the application. Approval copies department, year and semester to the campus profile and roll number to owner-only storage. Students may edit these fields. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.
 
 ```sql
 insert into public.colleges(name, domain)
@@ -59,7 +59,7 @@ Run npm test with Python Playwright and /usr/bin/chromium installed. Ports 3062 
 
 ## Assets
 
-DM Sans and Lucide license files accompany the bundled assets. The bee is original SVG artwork. Sample images are from Unsplash. The following IDs correspond to the numbered WebP files at https://images.unsplash.com/photo-ID.
+Social icons from Font Awesome Free by Fonticons, Inc. are licensed under CC BY 4.0 (static/fontawesome-license.txt). DM Sans and Lucide license files accompany the bundled assets. The bee is original SVG artwork. Sample images are from Unsplash. The following IDs correspond to the numbered WebP files at https://images.unsplash.com/photo-ID.
 
 - 0 1506157786151-b8491531f063
 - 1 1546519638-68e109498ffc

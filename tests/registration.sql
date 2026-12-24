@@ -11,6 +11,8 @@ begin
  payload:=jsonb_build_object('name','QA','roll','123','department','Math','year',2,'semester',4,'college',c,'username',upper(u),'photo','UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA');
  perform set_config('request.jwt.claim.sub',s::text,true);
  set local role authenticated;
+ begin perform public.student_review('submit',payload||jsonb_build_object('year',5,'semester',9));raise exception 'Invalid term accepted';exception when check_violation then null;end;
+ begin perform public.student_review('submit',payload||jsonb_build_object('year',1,'semester',4));raise exception 'Mismatched term accepted';exception when check_violation then null;end;
  perform public.student_review('submit',payload);
  if public.my_college_id() is not null or exists(select from public.profiles) or exists(select from public.posts) or public.student_review('status')->>'status'<>'pending' then raise exception 'Pending access';end if;
  begin perform public.student_review('queue');raise exception 'Queue leak';
@@ -24,6 +26,8 @@ begin
  exception when others then if sqlerrm<>'Request unavailable' then raise;end if;end;
  perform set_config('request.jwt.claim.sub',a::text,true);
  perform public.student_review('approve',req);
+ if exists(select from public.private_details where profile_id=s) then raise exception 'Roll visible to other accounts'; end if;
+ if not exists(select from public.profiles where id=s and details->>'department'='Math' and details->>'year'='2' and details->>'semester'='4' and not details?'roll') then raise exception 'Missing or unsafe academic profile';end if;
  invitation:=public.admin_op('Invite')->>'code';
  perform set_config('request.jwt.claim.sub',t::text,true);
  begin perform public.student_review('submit',payload||jsonb_build_object('username',u));raise exception 'Duplicate handle';exception when unique_violation then null;end;
@@ -37,6 +41,7 @@ begin
  perform public.student_review('approve',public.student_review('queue')->0);
  perform set_config('request.jwt.claim.sub',s::text,true);
  if public.my_college_id() is distinct from c or (select count(*) from public.profiles)<>2 then raise exception 'Directory leak'; end if;
+ if not exists(select from public.private_details where profile_id=s and fields->>'roll'='123') then raise exception 'Missing roll'; end if;
  insert into public.messages(college_id,sender_id,recipient_id,body) values(c,s,a,'same');
  begin insert into public.messages(college_id,sender_id,recipient_id,body) values(c,s,t,'cross');
  raise exception 'Message crossed campus'; exception when insufficient_privilege then null;end;

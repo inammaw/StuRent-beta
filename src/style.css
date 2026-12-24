@@ -2190,3 +2190,70 @@ label.image-pick {
   color: #766e60;
   cursor: default;
 }
+.auth-content .auth-method {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  background: white;
+  border: 1px solid #dedbd1;
+  border-radius: 12px;
+  min-height: 48px;
+}
+.auth-content .auth-method:hover {
+  background: #fff8dc;
+  border-color: #d7b455;
+}
+.auth-method svg {
+  flex: none;
+}
+.profile-editor fieldset {
+  border: none;
+  padding: 0;
+  margin: 22px 0 0;
+  min-width: 0;
+}
+.profile-editor legend,
+.edit-heading {
+  font-size: 18px;
+  font-weight: 800;
+  padding: 0;
+  margin: 0 0 6px;
+}
+.profile-editor .edit-heading {
+  margin-top: 22px;
+}
+.term-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.social-edit label {
+  display: grid;
+  grid-template-columns: 125px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+.social-edit label span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.social-edit input {
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+}
+@media (max-width: 500px) {
+  .social-edit label {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    margin-top: 18px;
+  }
+  .term-fields select {
+    padding: 10px 5px;
+    font-size: 14px;
+  }
+}
