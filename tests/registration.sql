@@ -1,0 +1,47 @@
+begin;
+do $$
+declare
+ c uuid:=gen_random_uuid(); d uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); b uuid:=gen_random_uuid();
+ s uuid:=gen_random_uuid(); t uuid:=gen_random_uuid(); u text:='qa_'||left(replace(s::text,'-',''),12);
+ payload jsonb; req jsonb; invitation text;
+begin
+ insert into public.colleges(id,name) values(c,'Registration QA A'),(d,'Registration QA B');
+ insert into auth.users(id,email,email_confirmed_at) select x,x::text||'@example.invalid',now() from unnest(array[a,b,s,t]) x;
+ insert into public.profiles(id,college_id,display_name,campus_admin) values(a,c,'Admin A',true),(b,d,'Admin B',true);
+ payload:=jsonb_build_object('name','QA','roll','123','department','Math','year',2,'semester',4,'college',c,'username',upper(u),'photo','UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA');
+ perform set_config('request.jwt.claim.sub',s::text,true);
+ set local role authenticated;
+ perform public.student_review('submit',payload);
+ if public.my_college_id() is not null or exists(select from public.profiles) or exists(select from public.posts) or public.student_review('status')->>'status'<>'pending' then raise exception 'Pending access';end if;
+ begin perform public.student_review('queue');raise exception 'Queue leak';
+ exception when others then if sqlerrm<>'Campus administrator required' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ req:=public.student_review('queue')->0;
+ if req->>'username' is distinct from u or req?'photo' or public.student_review('photo',req) is distinct from payload->'photo' then raise exception 'Queue failed';end if;
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ if public.student_review('queue')<>'[]'::jsonb then raise exception 'Wrong college'; end if;
+ begin perform public.student_review('approve',req);raise exception 'Wrong approver';
+ exception when others then if sqlerrm<>'Request unavailable' then raise;end if;end;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.student_review('approve',req);
+ invitation:=public.admin_op('Invite')->>'code';
+ perform set_config('request.jwt.claim.sub',t::text,true);
+ begin perform public.student_review('submit',payload||jsonb_build_object('username',u));raise exception 'Duplicate handle';exception when unique_violation then null;end;
+ perform public.student_review('submit',payload||jsonb_build_object('username',u||'2','invite',invitation));
+ if public.my_college_id() is not null then raise exception 'Invite bypass';end if;
+ perform set_config('request.jwt.claim.sub',a::text,true);
+ perform public.student_review('reject',public.student_review('queue')->0);
+ perform set_config('request.jwt.claim.sub',t::text,true);
+ perform public.student_review('submit',payload||jsonb_build_object('username',u||'2','college',d));
+ perform set_config('request.jwt.claim.sub',b::text,true);
+ perform public.student_review('approve',public.student_review('queue')->0);
+ perform set_config('request.jwt.claim.sub',s::text,true);
+ if public.my_college_id() is distinct from c or (select count(*) from public.profiles)<>2 then raise exception 'Directory leak'; end if;
+ insert into public.messages(college_id,sender_id,recipient_id,body) values(c,s,a,'same');
+ begin insert into public.messages(college_id,sender_id,recipient_id,body) values(c,s,t,'cross');
+ raise exception 'Message crossed campus'; exception when insufficient_privilege then null;end;
+ reset role;
+ if exists(select from campus_private.applications where student in(s,t) and photo is not null) then raise exception 'Retained photo';end if;
+end $$;
+select 'Registration checks passed' as result;
+rollback;

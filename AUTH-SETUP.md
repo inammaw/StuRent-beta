@@ -1,6 +1,6 @@
 # Sign-in setup
 
-Email/password and email magic links use Supabase Auth. Google, Apple and Microsoft buttons check provider availability before redirecting. Unconfigured providers display a message allowing students to use email. Enrollment still requires a verified college domain or invitation.
+Email/password and email magic links use Supabase Auth. Google, Apple and Microsoft buttons check provider availability before redirecting. Unconfigured providers display a message allowing students to use email. After email verification students submit their college details and ID for campus administrator approval. Invitations are optional.
 
 In Supabase Authentication, set the Site URL to your production website and add its exact root URL with a trailing slash to the redirect allowlist. Configure SMTP for delivery outside the project team. Test confirmation and magic-link delivery with a real student address.
 

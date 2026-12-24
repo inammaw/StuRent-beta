@@ -12,6 +12,7 @@ export const sections = {
 } as const;
 export type Section = keyof typeof sections;
 export type Person = {
+  username?: string;
   id: string;
   name: string;
   photo?: number;

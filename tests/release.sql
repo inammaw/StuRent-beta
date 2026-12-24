@@ -5,6 +5,9 @@ insert into auth.users(id,email,email_confirmed_at) values
  ('10000000-0000-4000-8888-000000000001','owner@qa.example.invalid',now()),
  ('10000000-0000-4000-8888-000000000002','member@qa.example.invalid',now()),
  ('10000000-0000-4000-8888-000000000003','other@qa.example.invalid',now());
+insert into public.profiles(id,display_name,college_id)
+select u.id,split_part(u.email,'@',1),c.id from auth.users u join public.colleges c on c.domain=split_part(u.email,'@',2)
+where u.id in ('10000000-0000-4000-8888-000000000002','10000000-0000-4000-8888-000000000003');
 set local role authenticated;
 set local request.jwt.claim.sub='10000000-0000-4000-8888-000000000001';
 select public.claim_admin();
@@ -15,7 +18,6 @@ end$$;
 select public.room_op('Create',title=>'QA room');
 insert into public.posts(college_id,author_id,kind,title,body,category) values(public.my_college_id(),auth.uid(),'market','QA book','book','Books');
 set local request.jwt.claim.sub='10000000-0000-4000-8888-000000000002';
-select public.enroll('Member','');
 select public.trade(id,'pending') from public.posts where title='QA book';
 do $$begin
  if exists(select from public.posts where private_group) then raise exception 'Private group visible'; end if;
@@ -23,7 +25,6 @@ do $$begin
  exception when others then if sqlerrm<>'Administrator required' then raise;end if; end;
 end$$;
 set local request.jwt.claim.sub='10000000-0000-4000-8888-000000000003';
-select public.enroll('Other','');
 select public.trade(id,'pending') from public.posts where title='QA book';
 set local request.jwt.claim.sub='10000000-0000-4000-8888-000000000001';
 select public.admin_op('Verify','10000000-0000-4000-8888-000000000002');

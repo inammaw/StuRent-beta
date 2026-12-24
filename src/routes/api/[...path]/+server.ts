@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { bodyLimit } from "hono/body-limit";
@@ -72,20 +73,51 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   const writing = c.req.method === "POST";
   if (!writing && action !== "state") reject("Unknown action", 404);
   const b: Record<string, unknown> = writing
-    ? ["post", "profile", "message"].includes(action)
+    ? ["post", "profile", "message", "enroll"].includes(action)
       ? Object.fromEntries(await c.req.formData())
       : await c.req.json<Record<string, unknown>>()
     : {};
   if (!b || typeof b !== "object") reject("Invalid form");
   if (action === "enroll") {
-    const { error } = await db.rpc("enroll", {
-      student: field(b.name, 48),
-      code: b.invite || "",
+    if (!(b.image instanceof File) || !b.image.size)
+      reject("Choose a student ID photo.");
+    const input = sharp(Buffer.from(await b.image.arrayBuffer()), {
+      limitInputPixels: 25000000,
     });
-    if (error)
+    const meta = await input.metadata().catch(() => null);
+    if (!meta || !["jpeg", "png", "webp"].includes(meta.format))
+      reject("Choose a JPEG, PNG or WebP ID photo.");
+    const bytes = await input
+      .rotate()
+      .resize(1400, 1400, { fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 83 })
+      .toBuffer()
+      .catch(() => null);
+    if (!bytes || bytes.length > 525000)
+      reject("Choose a smaller, clear photo of your student ID.");
+    const { error } = await db.rpc("student_review", {
+      op: "submit",
+      payload: {
+        name: field(b.name, 80),
+        roll: field(b.roll, 40),
+        department: field(b.department, 100),
+        year: field(b.year, 1),
+        semester: field(b.semester, 2),
+        college: field(b.college, 36),
+        username: field(b.username, 24),
+        invite: String(b.invite || ""),
+        photo: bytes.toString("base64"),
+      },
+    });
+    if (error) {
+      if (error.code === "23505")
+        reject("Username unavailable. Choose a different username.", 409);
+      if (error.message === "Invalid invitation")
+        reject("This invite is invalid or expired. Remove it to continue.");
       reject(
-        "Verify your email and use a valid invitation or approved college domain.",
+        "Check your registration details and verified email, then try again.",
       );
+    }
     return c.json({ ok: true });
   }
   if (action === "state") {
@@ -115,7 +147,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       db.from("colleges").select("name").maybeSingle(),
       db
         .from("profiles")
-        .select("id,name:display_name,details,official,avatar_path")
+        .select("id,name:display_name,username,details,official,avatar_path")
         .order("id")
         .range(offset, offset + 199),
       db
@@ -152,7 +184,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ),
     ]);
     check(profile.error);
-    if (!profile.data) return c.json({ enroll: true });
+    if (!profile.data) {
+      const registration = await db.rpc("student_review", { op: "status" });
+      check(registration.error);
+      return c.json({ enroll: true, application: registration.data });
+    }
     const college_id = profile.data.college_id;
     for (const result of [
       hidden,
@@ -250,7 +286,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     .eq("id", uid)
     .maybeSingle();
   check(profile.error);
-  if (!profile.data) return c.json({ enroll: true });
+  if (!profile.data) reject("Campus approval required.", 403);
   const college_id = profile.data.college_id;
   const folder = college_id + "/" + uid;
   if (action === "profile") {
@@ -271,7 +307,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         await db
           .from("profiles")
           .update({
-            display_name: field(b.name, 48),
+            display_name: field(b.name, 80),
             avatar_path,
             details,
           })

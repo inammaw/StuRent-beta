@@ -178,7 +178,7 @@ try:
             click('Sign in')
             expect(page.locator('[name=email]')).to_be_visible()
             close()
-            click('Join with invite')
+            click('Create account')
             expect(page.locator('[name=password]')).to_be_visible()
             assert not errors,errors
             page.close()

@@ -4,6 +4,7 @@
   import { onMount, tick } from "svelte";
   import BeeLoader from "../lib/BeeLoader.svelte";
   import { hint } from "../lib/hint";
+  import Registration from "../lib/Registration.svelte";
   import Admin from "../lib/Admin.svelte";
   import { fly } from "svelte/transition";
 
@@ -103,6 +104,11 @@
     channel: RealtimeChannel | undefined,
     reduced = $state(false),
     offline = $state(false),
+    application = $state<{
+      status: string;
+      college?: string;
+      colleges: { id: string; name: string }[];
+    }>(),
     enrolling = $state(false),
     feedback = $state("");
   let profileId = $state(""),
@@ -575,6 +581,14 @@
       persist();
     } else {
       await fitUpload(data);
+      if (!me.username && val("username")) {
+        const result = await client.rpc("student_review", {
+          op: "claim",
+          payload: { username: val("username") },
+        });
+        if (result.error) throw Error("Username unavailable. Try another.");
+        me.username = val("username").toLowerCase();
+      }
       await api("profile", data);
       await refresh();
     }
@@ -646,8 +660,11 @@
       .filter(
         (u) =>
           u.id !== hive?.me &&
-          (directory || last(u.id)) &&
-          u.name.toLowerCase().includes(search.toLowerCase()),
+          (directory || search.trim() || last(u.id)) &&
+          (u.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+            u.username?.includes(
+              search.trim().toLowerCase().replace(/^@/, ""),
+            )),
       )
       .sort(recent),
   );
@@ -812,7 +829,7 @@
     enrolling = !!next.enroll;
     hive = enrolling ? null : next;
     if (enrolling) {
-      show("enroll");
+      application = next.application;
       return;
     }
     if (
@@ -931,11 +948,6 @@
       if (error) throw error;
       feedback =
         "Check your email for a sign-in link. You can close this window.";
-      return;
-    }
-    if (mode === "enroll") {
-      await api("enroll", { name: values.name, invite: values.invite });
-      await connect();
       return;
     }
     const creds = { email: values.email.trim(), password: values.password };
@@ -1526,6 +1538,26 @@
   </div>{/if}
 {#if loading || connecting}
   <main><BeeLoader /></main>
+{:else if enrolling && application}
+  <Registration
+    {application}
+    {busy}
+    {error}
+    check={() => run(connect)}
+    logout={() => run(logout)}
+    submit={(form) =>
+      run(async () => {
+        const data = new FormData(form);
+        await fitUpload(data);
+        await api("enroll", data);
+        application = {
+          status: "pending",
+          college: String(data.get("college")),
+          colleges: application!.colleges,
+        };
+        window.scrollTo(0, 0);
+      })}
+  />
 {:else if !hive}
   <main>
     <section class="welcome">
@@ -1536,18 +1568,11 @@
           Make plans, meet people, and find what you need for college.
         </p>
         <div class="welcome-actions">
-          {#if enrolling}<button class="primary" onclick={() => show("enroll")}>
-              Join college
-            </button><button onclick={() => run(logout)}>
-              Sign out
-            </button>{:else}<button
-              class="primary"
-              onclick={() => show("login")}
-            >
-              Sign in
-            </button><button class="soft" onclick={() => show("register")}>
-              Join with invite
-            </button>{/if}
+          <button class="primary" onclick={() => show("login")}>
+            Sign in
+          </button><button class="soft" onclick={() => show("register")}>
+            Create account
+          </button>
         </div>
       </div>
       <div class="welcome-art"><img src="/bee-animated.svg" alt="" /></div>
@@ -1847,6 +1872,7 @@
               {@render avatar(person.id)}
               <div>
                 <h1>{person.name}</h1>
+                {#if person.username}<strong>@{person.username}</strong>{/if}
                 <small>
                   {person.official ? "Official account" : "Student"}
                 </small>
@@ -1954,8 +1980,8 @@
               </div>
               <input
                 placeholder={directory
-                  ? "Search classmates"
-                  : "Search people and clubs"}
+                  ? "Name or @username"
+                  : "Name, @username or club"}
                 aria-label="Search people and clubs"
                 bind:value={search}
               />
@@ -2001,7 +2027,8 @@
                   {@render avatar(u.id)}<span>
                     {#if prefs.pins.includes(u.id)}<Pin
                         size={13}
-                      />{/if}{u.name}<small>
+                      />{/if}{u.name}
+                    {#if u.username}<small>@{u.username}</small>{/if}<small>
                       {!prefs.previews
                         ? "Direct message"
                         : m?.body || "Start a conversation"}
@@ -2524,7 +2551,7 @@
       </div>{/key}
   </main>
 {/if}
-{#if error && !mode}<div id="toast" role="alert">
+{#if error && !mode && !enrolling}<div id="toast" role="alert">
     {error}<button onclick={() => location.reload()}>Reload</button>
   </div>{/if}
 <dialog
@@ -2554,7 +2581,7 @@
       error = "";
     }
   }}
-  class={["login", "register", "enroll"].includes(mode)
+  class={["login", "register"].includes(mode)
     ? "auth-dialog"
     : mode === "editProfile"
       ? "profile-editor"
@@ -2564,13 +2591,9 @@
           ? "preferences"
           : ""}
 >
-  {#if ["login", "register", "enroll"].includes(mode)}
+  {#if ["login", "register"].includes(mode)}
     {#if busy && !loading && !connecting}<div class="auth-progress">
-        <BeeLoader
-          status={mode === "enroll"
-            ? "Joining your college…"
-            : "Checking your account…"}
-        />
+        <BeeLoader status="Checking your account…" />
       </div>{/if}
     <div class="auth-art">
       <span>StuRent</span><img src="/bee-animated.svg" alt="" />
@@ -2578,11 +2601,7 @@
     <div class="auth-content">
       <div class="row">
         <h2>
-          {mode === "login"
-            ? "Sign in"
-            : mode === "register"
-              ? "Create account"
-              : "Join your college"}
+          {mode === "login" ? "Sign in" : "Create account"}
         </h2>
         <button
           {@attach hint}
@@ -2603,35 +2622,28 @@
             ),
           )}
         >
-          {#if mode === "enroll"}<label>
-              Name<input name="name" required maxlength="48" />
-            </label><label>
-              Invitation code<input name="invite" maxlength="100" />
-            </label><small>
-              Optional with a verified email from a registered college domain.
-            </small>
-          {:else}<label>
-              Email<input
-                type="email"
-                name="email"
-                autocomplete="username"
-                required
-              />
-            </label><label>
-              Password<input
-                name="password"
-                type="password"
-                minlength={mode === "register" ? 12 : 1}
-                autocomplete={mode === "login"
-                  ? "current-password"
-                  : "new-password"}
-                required
-              />
-            </label>
-            {#if mode === "register"}<small>
-                Use at least 12 characters. Enter your invite after confirming
-                your email.
-              </small>{/if}{/if}
+          <label>
+            Email<input
+              type="email"
+              name="email"
+              autocomplete="username"
+              required
+            />
+          </label><label>
+            Password<input
+              name="password"
+              type="password"
+              minlength={mode === "register" ? 12 : 1}
+              autocomplete={mode === "login"
+                ? "current-password"
+                : "new-password"}
+              required
+            />
+          </label>
+          {#if mode === "register"}<small>
+              Use at least 12 characters. Confirm your email to register with
+              your college.
+            </small>{/if}
           {#if mode === "login"}<button
               type="button"
               onclick={() => run(recover)}
@@ -2643,62 +2655,57 @@
               ? "Please wait…"
               : mode === "login"
                 ? "Sign in"
-                : mode === "register"
-                  ? "Create account"
-                  : "Join hive"}
+                : "Create account"}
           </button>
-          {#if mode !== "enroll"}<button
-              class="soft mt-3"
-              value="magic"
-              formnovalidate
-              disabled={busy}
-            >
-              Email me a sign-in link
-            </button>{/if}
-        </form>{/key}
-      {#if mode !== "enroll"}
-        {#if providerError}<button class="soft" onclick={() => loadProviders()}>
-            Retry loading other sign-in options
-          </button>{/if}
-        {#if providers.google || providers.apple || providers.azure}<div
-            class="stack"
-            role="group"
-            aria-label="Other sign-in methods"
+          <button
+            class="soft mt-3"
+            value="magic"
+            formnovalidate
+            disabled={busy}
           >
-            {#if providers.google}
-              <button
-                class="soft"
-                disabled={busy}
-                onclick={() => run(() => socialLogin("google"))}
-              >
-                Continue with Google
-              </button>{/if}
-            {#if providers.apple}
-              <button
-                class="soft"
-                disabled={busy}
-                onclick={() => run(() => socialLogin("apple"))}
-              >
-                Continue with Apple
-              </button>{/if}
-            {#if providers.azure}
-              <button
-                class="soft"
-                disabled={busy}
-                onclick={() => run(() => socialLogin("azure"))}
-              >
-                Continue with Microsoft
-              </button>{/if}
-          </div>{/if}
-      {/if}
-      {#if mode !== "enroll"}<button
-          class="auth-switch"
-          onclick={() => show(mode === "login" ? "register" : "login")}
-        >
-          {mode === "login"
-            ? "Create an account"
-            : "Already registered? Sign in"}
+            Email me a sign-in link
+          </button>
+        </form>{/key}
+
+      {#if providerError}<button class="soft" onclick={() => loadProviders()}>
+          Retry loading other sign-in options
         </button>{/if}
+      {#if providers.google || providers.apple || providers.azure}<div
+          class="stack"
+          role="group"
+          aria-label="Other sign-in methods"
+        >
+          {#if providers.google}
+            <button
+              class="soft"
+              disabled={busy}
+              onclick={() => run(() => socialLogin("google"))}
+            >
+              Continue with Google
+            </button>{/if}
+          {#if providers.apple}
+            <button
+              class="soft"
+              disabled={busy}
+              onclick={() => run(() => socialLogin("apple"))}
+            >
+              Continue with Apple
+            </button>{/if}
+          {#if providers.azure}
+            <button
+              class="soft"
+              disabled={busy}
+              onclick={() => run(() => socialLogin("azure"))}
+            >
+              Continue with Microsoft
+            </button>{/if}
+        </div>{/if}
+      <button
+        class="auth-switch"
+        onclick={() => show(mode === "login" ? "register" : "login")}
+      >
+        {mode === "login" ? "Create an account" : "Already registered? Sign in"}
+      </button>
       <p role="status">{feedback}</p>
       <div role="alert">{error}</div>
     </div>
@@ -2819,11 +2826,19 @@
           Display name<input
             name="name"
             required
-            maxlength="48"
+            maxlength="80"
             value={me.name}
           />
         </label>
 
+        {#if !hive?.demo && !me.username}<label>
+            Choose a permanent username<input
+              name="username"
+              maxlength="24"
+              placeholder="e.g. anu_24"
+              pattern="[A-Za-z][A-Za-z0-9_]&#123;2,23&#125;"
+            />
+          </label>{/if}
         <small> Choose “Only me” for details you want to keep private. </small>
         {#each ["course", "bio", "interests"] as k}<div class="fieldpair">
             <label>

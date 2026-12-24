@@ -18,14 +18,16 @@ The included project defaults point at the existing StuRent Supabase instance. I
 
 Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email magic-link configuration.
 
-As a database administrator, replace the example name and domain below with a verified student-only domain. Use NULL for invite-only enrollment. Never approve a shared consumer email domain.
+Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
+
+Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the active record. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.
 
 ```sql
 insert into public.colleges(name, domain)
 values ('Example College', 'students.example.edu') returning id;
 ```
 
-For a single-use invitation replace COLLEGE_UUID with the returned ID and run the following privately. Share the returned code directly with the intended student. It expires after seven days and permits a confirmed email outside the approved domain.
+For a single-use invitation replace COLLEGE_UUID with the returned ID and run the following privately. Share the returned code directly with the intended student. It expires after seven days and marks the application as invited.
 
 ```sql
 with token as (select replace(gen_random_uuid()::text,'-','') as code),

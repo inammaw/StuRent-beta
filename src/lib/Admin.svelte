@@ -12,6 +12,57 @@
     state: State;
     refresh: () => Promise<void>;
   } = $props();
+  type Application = {
+    id: string;
+    name: string;
+    roll: string;
+    username: string;
+    year: number;
+    semester: number;
+    department: string;
+    submitted: string;
+    invited: boolean;
+  };
+  let queue = $state<Application[]>([]),
+    selected = $state(""),
+    photo = $state("");
+  async function review(
+    op: "photo" | "approve" | "reject",
+    entry: Application,
+  ) {
+    if (working) return;
+    if (
+      op !== "photo" &&
+      !confirm(
+        (op === "approve" ? "Approve " : "Reject ") +
+          entry.name +
+          "? The ID photo will be removed.",
+      )
+    )
+      return;
+    working = true;
+    error = "";
+    try {
+      const res = await client.rpc("student_review", {
+        op,
+        payload: { id: entry.id },
+      });
+      if (res.error) throw res.error;
+      if (op === "photo") {
+        selected = entry.id;
+        photo = res.data;
+        return;
+      }
+      selected = "";
+      photo = "";
+      queue = queue.filter((x) => x.id !== entry.id);
+      await refresh();
+    } catch {
+      error = "Could not review this application. Refresh to check its status.";
+    } finally {
+      working = false;
+    }
+  }
   type Report = {
     id: string;
     actor: string;
@@ -71,6 +122,11 @@
       const result = await client.rpc("admin_op", { op: "overview" });
       if (result.error) throw result.error;
       overview = result.data;
+      const requests = await client.rpc("student_review", { op: "queue" });
+      if (requests.error) throw requests.error;
+      queue = requests.data;
+      selected = "";
+      photo = "";
     } catch {
       error =
         "Could not complete the action. Refresh to verify access and status.";
@@ -101,16 +157,18 @@
       </div>{/each}
   </div>
   <div class="rail">
-    {#each ["Reports", "Students", "Content", "Invites", "Activity log"] as v}
+    {#each ["Applications", "Reports", "Students", "Content", "Invites", "Activity log"] as v}
       <button
         class={view === v ? "primary" : "soft"}
         aria-pressed={view === v}
         onclick={() => {
+          selected = "";
+          photo = "";
           view = v;
           query = "";
         }}
       >
-        {v}
+        {v}{v === "Applications" ? " (" + queue.length + ")" : ""}
       </button>{/each}
   </div>
   {#if error}<p role="alert">{error}</p>{/if}
@@ -121,7 +179,62 @@
         placeholder="Search {view.toLowerCase()}"
         bind:value={query}
       />{/if}
-    {#if view === "Reports"}
+    {#if view === "Applications"}
+      <h2>Student applications</h2>
+      {#each queue as entry (entry.id)}
+        <article class="application">
+          <div>
+            <small>
+              {stamp(entry.submitted)} · {entry.invited
+                ? "Invite used"
+                : "Open registration"}
+            </small>
+            <h3>{entry.name} · @{entry.username}</h3>
+            <p>Roll number {entry.roll} · {entry.department}</p>
+            <p>Year {entry.year} · Semester {entry.semester}</p>
+          </div>
+          {#if selected === entry.id && photo}
+            <img
+              src={"data:image/webp;base64," + photo}
+              alt="Student ID for {entry.name}"
+            />
+            <div class="rail">
+              <button
+                class="primary"
+                disabled={working}
+                onclick={() => review("approve", entry)}
+              >
+                Approve
+              </button>
+              <button
+                class="soft"
+                disabled={working}
+                onclick={() => review("reject", entry)}
+              >
+                Reject
+              </button>
+              <button
+                disabled={working}
+                onclick={() => {
+                  selected = "";
+                  photo = "";
+                }}
+              >
+                Hide ID
+              </button>
+            </div>
+          {:else}
+            <button
+              class="soft"
+              disabled={working}
+              onclick={() => review("photo", entry)}
+            >
+              Review ID
+            </button>
+          {/if}
+        </article>
+      {:else}<p>No applications awaiting review.</p>{/each}
+    {:else if view === "Reports"}
       {#each overview.reports as r}
         <article>
           <div>
@@ -200,7 +313,7 @@
       <h2>Invite a student</h2>
       <p>
         Each code works once for a verified email and expires in seven days.
-        Share it privately.
+        Share it privately. All applicants still need approval.
       </p>
       <button
         class="primary"
@@ -236,3 +349,19 @@
     {/if}
   {:else if working}<p>Loading campus records…</p>{/if}
 </section>
+
+<style>
+  .adminspace article.application {
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .application img {
+    display: block;
+    flex: 1 0 100%;
+    width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+    background: #f7f5ef;
+    border-radius: 16px;
+  }
+</style>
