@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Private student communities",
   "scripts": {
-    "test": "npm run build && svelte-check && node tests/check-media.mjs && node tests/check-campus-images.mjs && node tests/check-registration.mjs && node tests/check-login.mjs && python verify.py",
+    "test": "npm run build && svelte-check && node tests/check-media.mjs && node tests/check-campus-images.mjs && node tests/check-registration.mjs && node tests/check-login.mjs && node tests/check-pagination.mjs && python tests/sync_recovery.py && python tests/marketplace.py && python verify.py",
     "dev": "vite dev",
     "build": "vite build",
     "start": "node --use-env-proxy --env-file-if-exists=.env server.mjs"

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { browserStore } from "../lib/browserStore";
+  import { indexMarks, latestAnnouncements, mergePages } from "../lib/campus";
   import { eventStatus, finishTime, campusDate } from "../lib/calendar";
   import { preventDefault } from "svelte/legacy";
 
@@ -138,14 +140,21 @@
     notice = $state(""),
     activeTab = $state("Posts"),
     clock = $state(Date.now());
-  let person = $derived(hive?.people.find((u) => u.id === profileId)),
+  const peopleById = $derived(
+    new Map(hive?.people.map((person) => [person.id, person])),
+  );
+  const marksByPost = $derived(indexMarks(hive?.marks || []));
+  const updates = $derived(latestAnnouncements(hive?.messages || []));
+  let person = $derived(peopleById.get(profileId)),
     activity = $derived(hive?.activity || []);
   let clubId = $state(""),
     searching = $state(false),
     mediaOnly = $state(false),
     menu = $state<HTMLDetailsElement>(),
     photoPreview = $state("");
-  let prefs = $state({
+  const deviceStore = browserStore("localStorage");
+  const tabStore = browserStore("sessionStorage");
+  const defaultPrefs = () => ({
     enter: true,
     previews: true,
     badges: true,
@@ -156,31 +165,27 @@
     readAlerts: [] as string[],
     pins: [] as string[],
   });
+  let prefs = $state(defaultPrefs());
   const drafts = new Map<string, string>();
   function preferenceKey() {
     return "sturent.settings." + hive?.me;
   }
   $effect(() => {
     if (!hive?.me) return;
-    const defaults = {
-      enter: true,
-      previews: true,
-      badges: true,
-      compact: false,
-      campusUpdates: true,
-      clubUpdates: true,
-      marketUpdates: true,
-      readAlerts: [] as string[],
-      pins: [] as string[],
-    };
+    const defaults = defaultPrefs();
     try {
-      prefs = {
-        ...defaults,
-        ...JSON.parse(localStorage.getItem(preferenceKey()) || "{}"),
-      };
+      const saved = JSON.parse(deviceStore.getItem(preferenceKey()) || "{}");
+      for (const key of Object.keys(defaults) as (keyof typeof defaults)[]) {
+        const value = saved?.[key];
+        if (key === "pins" || key === "readAlerts") {
+          if (Array.isArray(value))
+            defaults[key] = value.filter((v) => typeof v === "string");
+        } else if (typeof value === "boolean") defaults[key] = value;
+      }
     } catch {
-      prefs = defaults;
+      // Ignore invalid preferences left by older clients.
     }
+    prefs = defaults;
   });
   function alertKey(a: { time: number; p?: Post }) {
     return (a.p?.id || "") + "-" + a.time;
@@ -197,7 +202,8 @@
     detail(a.p);
   }
   function savePrefs() {
-    localStorage.setItem(preferenceKey(), JSON.stringify(prefs));
+    if (!deviceStore.setItem(preferenceKey(), JSON.stringify(prefs)))
+      notice = "Browser storage unavailable. Settings will reset on reload.";
   }
   function pin(id: string) {
     prefs.pins = prefs.pins.includes(id)
@@ -388,8 +394,9 @@
         throw Error(
           "Could not update the room. Check your permissions and membership.",
         );
-      await refresh();
-      if (op === "Create") chat(res.data, true);
+      await afterSave();
+      if (op === "Create" && hive?.posts.some((p) => p.id === res.data))
+        chat(res.data, true);
     }
     groupName = "";
     addStudent = "";
@@ -400,7 +407,7 @@
     availableOnly = false;
     query = "";
     filter = "All";
-    if (hive) sessionStorage.setItem("market." + hive.me, tab);
+    if (hive) tabStore.setItem("market." + hive.me, tab);
   }
   function profilePosts(id: string, tab: string) {
     if (tab === "My events")
@@ -491,6 +498,8 @@
           month,
           marketMode,
           marketSort,
+          listingFilter,
+          availableOnly,
           scroll: window.scrollY,
         },
       },
@@ -513,6 +522,8 @@
         month = previous.month;
         marketMode = previous.marketMode;
         marketSort = previous.marketSort;
+        listingFilter = previous.listingFilter || "All";
+        availableOnly = !!previous.availableOnly;
         tick().then(() => window.scrollTo(0, previous.scroll));
       }
     } finally {
@@ -557,10 +568,10 @@
   async function write(q: PromiseLike<{ error: { message: string } | null }>) {
     const result = await q;
     if (result.error) throw Error(result.error.message);
-    await refresh();
+    await afterSave();
   }
   function persist() {
-    if (hive?.demo) sessionStorage.setItem("demo", JSON.stringify(hive));
+    if (hive?.demo) tabStore.setItem("demo", JSON.stringify(hive));
   }
   let thread = $state("");
   async function act(kind: string, target?: string, post?: string, body = "") {
@@ -665,7 +676,7 @@
         me.username = val("username").toLowerCase();
       }
       await api("profile", data);
-      await refresh();
+      await afterSave();
     }
     dialog.close();
   }
@@ -768,12 +779,15 @@
     }
   }
   function has(s: State | null, p: Post, k: string) {
-    return s?.marks.some(
-      (m) => m.uid === s.me && m.post === p.id && m.kind === k,
+    return (
+      s &&
+      (s === hive ? marksByPost.get(p.id) : s.marks)?.some(
+        (m) => m.uid === s.me && m.post === p.id && m.kind === k,
+      )
     );
   }
   function name(id: string) {
-    return hive?.people.find((u) => u.id === id)?.name || "Student";
+    return peopleById.get(id)?.name || "Student";
   }
   let messageLimit = $state(60),
     historyDepth = $state(60),
@@ -792,7 +806,7 @@
   function go(next: Page, record = true) {
     rememberList();
     if (next === "Market" && hive)
-      marketMode = sessionStorage.getItem("market." + hive.me) || "Buy";
+      marketMode = tabStore.getItem("market." + hive.me) || "Buy";
     if ((peer || room) && hive)
       drafts.set(hive.me + "/" + (peer || room), draft);
     typingPeer = "";
@@ -841,9 +855,7 @@
     if (mode !== "detail" || listing?.kind !== "Market" || !hive) return;
     if (hive.demo) {
       const ratings = (hive.requests || []).filter(
-        (r) =>
-          r.rating &&
-          posts.find((item) => item.id === r.post_id)?.owner === listing.owner,
+        (r) => r.rating && postsById.get(r.post_id)?.owner === listing.owner,
       );
       if (ratings.length)
         sellerStats = {
@@ -972,11 +984,37 @@
     });
     if (response.status === 413)
       throw Error("Choose an image smaller than 8 MB.");
-    const result = await response.json();
-    if (!response.ok) throw Error(result.error);
+    const result = await response.json().catch(() => null);
+    if (!response.ok || !result)
+      throw Error(
+        result?.error ||
+          "The campus service did not respond. Please check your connection.",
+      );
     return result;
   }
+  let syncWarning = $state("");
+  let syncing = 0;
   async function refresh(login = false) {
+    syncing++;
+    try {
+      await loadCampus(login);
+    } finally {
+      syncing--;
+    }
+  }
+  // A committed write must never be reported as failed because a later read failed.
+  async function afterSave() {
+    const owner = hive?.me;
+    try {
+      await refresh();
+    } catch {
+      if (owner && hive?.me === owner) {
+        syncWarning = "Saved. Reconnecting to refresh your campus…";
+        scheduleRefresh();
+      }
+    }
+  }
+  async function loadCampus(login: boolean) {
     const id = ++version;
     const expanded = (peer || room) && historyDepth > 60;
     const args = expanded
@@ -990,18 +1028,24 @@
     if (claim?.error)
       throw Error("Unable to verify campus access. Please sign in again.");
     // A newly claimed invitation can change enrollment while the first read is in flight.
-    const next = claim?.data && !state.admin ? await api("state") : state;
-    for (let offset = 200; next.more; offset += 200) {
+    const first = claim?.data && !state.admin ? await api("state") : state;
+    const pages = [first];
+    let page = first;
+    for (let offset = 200; page.more; offset += 200) {
       if (id !== version) return;
-      const part = await api(
-        "state?offset=" + offset + (args ? "&" + args : ""),
+      const parts = page.pending?.length
+        ? "&parts=" + page.pending.join(",")
+        : "";
+      page = await api(
+        "state?offset=" + offset + parts + (args ? "&" + args : ""),
       );
-      for (const key of ["people", "posts", "activity", "marks", "requests"])
-        next[key].push(...part[key]);
-      next.messages.unshift(...part.messages);
-      next.more = part.more;
+      if (page.enroll || page.me !== first.me)
+        throw Error("Your campus access changed. Please reload.");
+      pages.push(page);
     }
     if (id !== version) return;
+    const next = first.enroll ? first : mergePages(pages);
+    syncWarning = "";
     lastSync = Date.now();
     enrolling = !!next.enroll;
     hive = enrolling ? null : next;
@@ -1030,12 +1074,14 @@
   function scheduleRefresh() {
     clearTimeout(refreshTimeout);
     refreshTimeout = setTimeout(() => {
-      if (!hive || hive.demo || offline) return;
-      if (busy) {
+      if (!hive || hive.demo || offline || document.hidden) return;
+      if (busy || syncing) {
         scheduleRefresh();
         return;
       }
-      refresh().catch(() => (error = "Could not sync. Check your connection."));
+      refresh().catch(
+        () => (syncWarning = "Could not sync. Check your connection."),
+      );
     }, 350);
   }
   let typingPeer = $state("");
@@ -1083,8 +1129,12 @@
     }
   }
   function demo() {
-    hive = JSON.parse(sessionStorage.getItem("demo") || "null") || sample();
-    sessionStorage.setItem("demo", JSON.stringify(hive));
+    try {
+      hive = JSON.parse(tabStore.getItem("demo") || "null") || sample();
+    } catch {
+      hive = sample();
+    }
+    tabStore.setItem("demo", JSON.stringify(hive));
     go("Hive");
   }
   async function logout() {
@@ -1097,8 +1147,9 @@
       const result = await client.auth.signOut({ scope: "local" });
       if (result.error) throw result.error;
     }
-    sessionStorage.removeItem("demo");
-    localStorage.setItem("visited", "1");
+    tabStore.removeItem("demo");
+    deviceStore.setItem("visited", "1");
+    syncWarning = "";
     drafts.clear();
     hive = null;
     enrolling = false;
@@ -1212,7 +1263,7 @@
       throw codeError(result.error || {}, true);
     }
     otpEmail = "";
-    sessionStorage.removeItem("demo");
+    tabStore.removeItem("demo");
     await connect();
   }
   async function authenticate(form: HTMLFormElement, code = false) {
@@ -1245,7 +1296,7 @@
         await beginCode(creds.email, "register", true);
       return;
     }
-    sessionStorage.removeItem("demo");
+    tabStore.removeItem("demo");
     await connect();
   }
   onMount(() => {
@@ -1256,8 +1307,8 @@
       offline = !navigator.onLine;
     };
     update();
-    returning = !!localStorage.getItem("returning");
-    localStorage.setItem("returning", "1");
+    returning = !!deviceStore.getItem("returning");
+    deviceStore.setItem("returning", "1");
     const initial = location.hash;
     const viewport = window.visualViewport;
     const resizeChat = () => {
@@ -1277,6 +1328,10 @@
     window.addEventListener("hashchange", restore);
     void loadProviders();
     motion.addEventListener("change", update);
+    const resume = () => {
+      if (!document.hidden && hive && !hive.demo) scheduleRefresh();
+    };
+    document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", update);
     window.addEventListener("offline", update);
     run(async () => {
@@ -1314,7 +1369,7 @@
       if (session) await connect();
       else if (
         data.demo &&
-        (sessionStorage.getItem("demo") || !localStorage.getItem("visited"))
+        (tabStore.getItem("demo") || !deviceStore.getItem("visited"))
       )
         demo();
       if (initial.startsWith("#/") && hive) {
@@ -1331,11 +1386,12 @@
         hive &&
         !hive.demo &&
         !busy &&
+        !syncing &&
         !document.hidden &&
         !offline &&
         Date.now() - lastSync >= 40000
       )
-        refresh().catch(() => (error = "Unable to refresh your hive."));
+        refresh().catch(() => (syncWarning = "Unable to refresh your hive."));
     }, 45000);
     return () => {
       unsubscribe();
@@ -1347,6 +1403,7 @@
       clearTimeout(refreshTimeout);
       window.removeEventListener("hashchange", restore);
       motion.removeEventListener("change", update);
+      document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
       if (channel) client.removeChannel(channel);
@@ -1361,10 +1418,10 @@
     if (hive.demo) {
       local(hive);
       hive = { ...hive };
-      sessionStorage.setItem("demo", JSON.stringify(hive));
+      persist();
     } else {
       await api(action, body);
-      await refresh();
+      await afterSave();
     }
   }
   function toggle(p: Post, k: string) {
@@ -1604,6 +1661,10 @@
       failed = true;
       throw Error("Offline. Reconnect to retry your draft.");
     }
+    const sentDraft = draft,
+      sentReply = reply,
+      sentFile = file;
+    const draftKey = hive?.me + "/" + (peer || room);
     const to = peer || undefined,
       group = room || undefined;
     failed = false;
@@ -1620,7 +1681,7 @@
           id: crypto.randomUUID(),
           body,
           sender: v.me,
-          reply,
+          reply: sentReply,
           image,
           recipient: to,
           club: group,
@@ -1629,17 +1690,27 @@
         }),
       );
     } catch (e) {
-      failed = true;
+      if (draftKey === hive?.me + "/" + (peer || room)) failed = true;
       throw e;
     }
-    file = undefined;
-    reply = "";
-    if (draft.trim() === body) draft = "";
+    if (drafts.get(draftKey) === sentDraft) drafts.delete(draftKey);
+    if (draftKey !== hive?.me + "/" + (peer || room)) return;
+    if (file === sentFile) file = undefined;
+    if (reply === sentReply) reply = "";
+    if (draft === sentDraft) draft = "";
     await tick();
     if (historyBox) historyBox.scrollTop = historyBox.scrollHeight;
   }
-  let me = $derived(hive?.people.find((u) => u.id === hive?.me));
+  let me = $derived(peopleById.get(hive?.me || ""));
   let posts = $derived((hive?.posts || []).filter((p) => !p.privateGroup));
+  const postsById = $derived(new Map(posts.map((post) => [post.id, post])));
+  const myPosts = $derived(
+    new Map(
+      posts
+        .filter((post) => post.owner === hive?.me)
+        .map((post) => [post.id, post]),
+    ),
+  );
   let rooms = $derived((hive?.posts || []).filter((p) => p.kind === "Clubs"));
   let current = $derived(hive?.posts.find((p) => p.id === selected));
   let galleryImages = $derived(
@@ -1684,7 +1755,7 @@
           text: "Cancelled · " + p.title,
         })),
       ...(hive?.requests || []).map((r) => ({
-        p: posts.find((p) => p.id === r.post_id),
+        p: postsById.get(r.post_id),
         time: Date.parse(r.updated_at || r.created_at),
         text:
           (r.requester_id === hive?.me
@@ -1724,7 +1795,7 @@
       ...activity
         .filter((a) => a.kind === "comment" && a.actor !== hive?.me)
         .map((a) => ({
-          p: posts.find((p) => p.id === a.post && p.owner === hive?.me),
+          p: myPosts.get(a.post || ""),
           time: Date.parse(a.created_at),
           text: name(a.actor) + " commented · " + a.body,
         })),
@@ -1734,7 +1805,7 @@
             m.uid !== hive?.me && ["going", "join", "pending"].includes(m.kind),
         )
         .map((m) => ({
-          p: posts.find((p) => p.id === m.post && p.owner === hive?.me),
+          p: myPosts.get(m.post),
           time: m.time || 0,
           text:
             name(m.uid) +
@@ -1776,14 +1847,8 @@
       .filter((p) => p.kind === "Hive")
       .sort(
         (a, b) =>
-          Number(
-            !!b.info?.pinned &&
-              !!hive?.people.find((u) => u.id === b.owner)?.official,
-          ) -
-          Number(
-            !!a.info?.pinned &&
-              !!hive?.people.find((u) => u.id === a.owner)?.official,
-          ),
+          Number(!!b.info?.pinned && !!peopleById.get(b.owner)?.official) -
+          Number(!!a.info?.pinned && !!peopleById.get(a.owner)?.official),
       ),
   );
   let section = $derived(page === "Feed" ? "Hive" : page);
@@ -1868,13 +1933,20 @@
 </script>
 
 {#snippet avatar(id: string)}
-  {const u = $derived(hive?.people.find((u) => u.id === id))}
+  {const u = $derived(peopleById.get(id))}
   {#if u?.avatar || u?.photo}<img
       class="avatar"
       src={u.avatar || "/" + u.photo + ".webp"}
       alt=""
     />{:else}<span class="avatar">{u?.name[0] || "?"}</span>{/if}
 {/snippet}
+{#if syncWarning && hive && !offline}<button
+    class="sync-warning"
+    disabled={busy}
+    onclick={() => run(() => refresh())}
+  >
+    {syncWarning} Retry sync
+  </button>{/if}
 {#if notice}<button onclick={() => (notice = "")}>{notice} ×</button>{/if}
 <svelte:window
   onclick={menuOutside}
@@ -2069,7 +2141,10 @@
             {#each events
               .filter((p) => !today.slice(0, 3).includes(p))
               .slice(0, 3) as post (post.id)}<Card
-                state={hive}
+                uid={hive.me}
+                author={peopleById.get(post.owner)}
+                marks={marksByPost.get(post.id)}
+                update={updates.get(post.id)}
                 {post}
                 {toggle}
                 open={detail}
@@ -2086,7 +2161,10 @@
                 </button>
               </div>
               {#each feed.slice(0, 5) as post (post.id)}<Card
-                  state={hive}
+                  uid={hive.me}
+                  author={peopleById.get(post.owner)}
+                  marks={marksByPost.get(post.id)}
+                  update={updates.get(post.id)}
                   {post}
                   {toggle}
                   open={detail}
@@ -3018,7 +3096,10 @@
             </h2>
             <div class="grid">
               {#each filtered.filter(joined) as post (post.id)}<Card
-                  state={hive}
+                  uid={hive.me}
+                  author={peopleById.get(post.owner)}
+                  marks={marksByPost.get(post.id)}
+                  update={updates.get(post.id)}
                   {post}
                   {toggle}
                   open={detail}
@@ -3028,7 +3109,10 @@
           <div class="grid">
             {#each filtered.filter((p) => (page !== "Clubs" || !joined(p)) && (page !== "Market" || marketMode !== "Requests")) as post (post.id)}<Card
                 topLevel={page !== "Clubs"}
-                state={hive}
+                uid={hive.me}
+                author={peopleById.get(post.owner)}
+                marks={marksByPost.get(post.id)}
+                update={updates.get(post.id)}
                 {post}
                 {toggle}
                 open={detail}
@@ -3333,13 +3417,11 @@
                   ? "Report a concern"
                   : editing && mode === "compose"
                     ? "Edit " + editing.title
-                    : mode === "profile"
-                      ? me?.name
-                      : mode === "alerts"
-                        ? "Notifications"
-                        : mode === "compose"
-                          ? actions[kind]
-                          : current?.title}
+                    : mode === "alerts"
+                      ? "Notifications"
+                      : mode === "compose"
+                        ? actions[kind]
+                        : current?.title}
       </h2>
       <button
         class="circle"

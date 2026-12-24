@@ -9,30 +9,34 @@
   } from "@lucide/svelte";
   import { campusDate } from "./calendar";
   import { hint } from "./hint";
-  import type { Post, State } from "./project";
+  import type { Post, Person, Mark, Message } from "./project";
   interface Props {
     topLevel?: boolean;
     post: Post;
-    state: State;
+    uid: string;
+    author?: Person;
+    marks?: Mark[];
+    update?: Message;
     open: (p: Post) => void;
     toggle: (p: Post, k: string) => void;
   }
 
-  let { topLevel = false, post, state, open, toggle }: Props = $props();
-  let author = $derived(state.people.find((u) => u.id === post.owner));
-  let marks = $derived(state.marks.filter((m) => m.post === post.id));
-  let saved = $derived(
-    marks.some((m) => m.uid === state.me && m.kind === "save"),
-  );
-  let liked = $derived(
-    marks.some((m) => m.uid === state.me && m.kind === "like"),
-  );
+  let {
+    topLevel = false,
+    post,
+    uid,
+    author,
+    marks = [],
+    update,
+    open,
+    toggle,
+  }: Props = $props();
+  let likes = $derived(marks.filter((m) => m.kind === "like").length);
+  let members = $derived(1 + marks.filter((m) => m.kind === "join").length);
+  let saved = $derived(marks.some((m) => m.uid === uid && m.kind === "save"));
+  let liked = $derived(marks.some((m) => m.uid === uid && m.kind === "like"));
   let member = $derived(
-    post.owner === state.me ||
-      marks.some((m) => m.kind === "join" && m.uid === state.me),
-  );
-  let update = $derived(
-    state.messages.findLast((m) => m.club === post.id && m.announcement),
+    post.owner === uid || marks.some((m) => m.kind === "join" && m.uid === uid),
   );
   let date = $derived(new Date(post.start));
   function reveal(element: HTMLElement) {
@@ -87,18 +91,23 @@
     <button
       {@attach hint}
       data-hint={liked ? "Unlike" : "Like this post"}
-      aria-label={"Like · " + marks.filter((m) => m.kind === "like").length}
+      aria-label={"Like · " + likes}
       aria-pressed={liked}
       class={{ filled: liked }}
       onclick={() => toggle(post, "like")}
     >
-      <Heart />{marks.filter((m) => m.kind === "like").length}
+      <Heart />{likes}
     </button>
     <button onclick={() => open(post)}><MessageCircle />View post</button>
   {:else}
     <button class="open" onclick={() => open(post)}>
       <div class="cover">
-        <img src={post.image || "/" + post.pic + ".webp"} alt="" />
+        <img
+          loading="lazy"
+          decoding="async"
+          src={post.image || "/" + post.pic + ".webp"}
+          alt=""
+        />
         {#if post.start}<span class="date">
             <small>
               {date.toLocaleString("en", { month: "short" })}
@@ -120,7 +129,7 @@
           </small>{#if post.place}<small class="pickup">
               <MapPin size={14} />{post.place}
             </small>{/if}<span class="market-action">
-            {post.owner === state.me
+            {post.owner === uid
               ? "Manage listing"
               : post.info?.listingType === "Wanted"
                 ? "Offer help"
@@ -144,10 +153,8 @@
                 hour: "numeric",
                 minute: "2-digit",
               })}<i></i>
-            {:else if post.kind === "Clubs"}<Users />{1 +
-                marks.filter((m) => m.kind === "join").length}
-              {marks.some((m) => m.kind === "join") ? "members" : "member"}<i
-              ></i>{/if}
+            {:else if post.kind === "Clubs"}<Users />{members}
+              {members === 1 ? "member" : "members"}<i></i>{/if}
             <MapPin />{post.place}
           </div>{/if}
         {#if post.kind === "Clubs" && member && update}<small class="latest">

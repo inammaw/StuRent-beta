@@ -129,14 +129,6 @@ nav .active {
   color: #191915;
   border-radius: 30px;
 }
-nav .tab-pill {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  background: #ffe688;
-  transform-origin: left center;
-}
 .circle,
 .profile {
   border-radius: 50%;
@@ -182,8 +174,9 @@ nav .tab-pill {
   display: grid;
   justify-items: center;
   align-content: center;
-  min-height: 70svh;
-  gap: 12px;
+  min-height: calc(100svh - 110px);
+  padding: 24px 0;
+  gap: 10px;
   text-align: center;
 }
 .startup-art {
@@ -210,7 +203,7 @@ nav .tab-pill {
 .startup-progress {
   width: 112px;
   height: 5px;
-  margin-top: 12px;
+  margin: 4px 0 6px;
   overflow: hidden;
   border-radius: 10px;
   background: #eee6d0;
@@ -225,11 +218,6 @@ nav .tab-pill {
 }
 .startup-status {
   font-size: 14px;
-}
-.startup-retry {
-  color: inherit;
-  font-weight: 750;
-  text-underline-offset: 4px;
 }
 .welcome {
   display: grid;
@@ -265,15 +253,6 @@ nav .tab-pill {
 .welcome-actions {
   flex-wrap: wrap;
   margin-top: 26px;
-}
-.welcome-demo {
-  margin-top: 8px;
-}
-.welcome-demo button {
-  padding-inline: 0;
-}
-.welcome-demo svg {
-  width: 16px;
 }
 .welcome-art {
   display: grid;
@@ -746,16 +725,10 @@ textarea {
   padding: 12px 22px;
   border-radius: 22px;
 }
-.chat {
-  max-width: 750px;
-  margin: auto;
-  padding: 24px;
-}
 .chat h3 {
   margin: 25px 0 12px;
 }
 #history {
-  height: 50dvh;
   overflow: auto;
   padding: 12px 0;
 }
@@ -910,9 +883,6 @@ textarea {
   }
   .meta {
     font-size: 14px;
-  }
-  .chat {
-    padding: 14px;
   }
   .heading h1 {
     font-size: 32px;
@@ -1853,12 +1823,6 @@ dialog::backdrop {
   min-width: 0;
   flex: 1;
 }
-.previewpic {
-  max-height: 160px;
-  border-radius: 16px;
-  margin-top: 10px;
-  object-fit: cover;
-}
 #history small button {
   padding: 6px 8px;
   min-height: 32px;
@@ -2023,17 +1987,9 @@ dialog::backdrop {
   align-items: center;
   gap: 8px;
 }
-.startup {
-  min-height: calc(100svh - 110px);
-  padding: 24px 0;
-  gap: 10px;
-}
 .startup .startup-status {
   font-weight: 650;
   margin: 0;
-}
-.startup-progress {
-  margin: 4px 0 6px;
 }
 .campus-line {
   height: 3em;
@@ -2756,4 +2712,17 @@ label.image-pick {
     padding: 10px 12px;
     max-width: 89%;
   }
+}
+.sync-warning {
+  position: fixed;
+  z-index: 50;
+  top: calc(var(--chat-top, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 94vw;
+  background: #fff2bf;
+  color: #5b410f;
+  border: 1px solid #edcf75;
+  box-shadow: 0 4px 14px #3627141a;
 }

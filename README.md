@@ -57,7 +57,9 @@ Set the site root and the password recovery redirect ending in /?recover=1 in Su
 
 ## Tests
 
-Run npm test with Python Playwright and /usr/bin/chromium installed. Ports 3062 and 3066 must be available. Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
+Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085 and 3089 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, and a mobile marketplace exchange.
+
+Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
 
 ## Assets
 
@@ -93,4 +95,4 @@ Room owners can transfer ownership to an existing admin and remain an admin. A r
 
 Listings support a cover and two additional photos. After accepting a request, the owner confirms the exchange before the requester can rate it once. Seller averages cover rated, visible listings on the same campus. Removing a listing also removes its associated feedback.
 
-Run `npm test` with Chromium and Python Playwright installed. The rollback-only checks in `tests/community.sql` and `tests/registration.sql` exercise the new database behavior with temporary records. Verify real-time delivery on two signed-in staging devices before a campus-wide release.
+The rollback-only checks in `tests/community.sql` and `tests/registration.sql` exercise the new database behavior with temporary records. Verify real-time delivery on two signed-in staging devices before a campus-wide release.

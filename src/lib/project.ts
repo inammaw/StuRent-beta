@@ -85,6 +85,7 @@ export type State = {
   privateFields?: Record<string, string>;
   activity?: Activity[];
   more?: boolean;
+  pending?: string[];
   me: string;
   hive: string;
   demo: boolean;

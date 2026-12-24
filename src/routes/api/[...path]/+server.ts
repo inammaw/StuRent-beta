@@ -131,7 +131,17 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     return c.json({ ok: true });
   }
   if (action === "state") {
-    const offset = Math.max(0, Number(c.req.query("offset")) || 0);
+    const offset = Number(c.req.query("offset") ?? 0);
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset % 200)
+      reject("Invalid page.");
+    // Only continue collections that filled their previous page. A missing
+    // parts parameter preserves the response shape for older web clients.
+    const parts = offset && c.req.query("parts");
+    const wanted = parts ? new Set(parts.split(",")) : null;
+    const needs = (key: string) => !wanted || wanted.has(key);
+    const empty = { data: [], error: null };
+    const noDetails = { data: null, error: null };
+    const markTables = Object.values(tables);
     const [
       profile,
       hidden,
@@ -149,55 +159,69 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         .select("college_id,seen_at,campus_admin")
         .eq("id", uid)
         .maybeSingle(),
-      db
-        .from("private_details")
-        .select("fields")
-        .eq("profile_id", uid)
-        .maybeSingle(),
-      db.from("colleges").select("name").maybeSingle(),
-      db
-        .from("profiles")
-        .select(
-          "id,name:display_name,username,details,official,avatar_path,alumni_year,student_verified",
-        )
-        .order("id")
-        .range(offset, offset + 199),
-      db
-        .from("posts")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(offset, offset + 199),
-      db
-        .rpc("chat_window", {
-          active_thread: c.req.query("thread") || null,
-          depth: Math.min(
-            1000000,
-            Math.max(60, Math.floor(Number(c.req.query("depth")) || 60)),
-          ),
-        })
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(offset, offset + 199),
-      db
-        .from("activity")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(offset, offset + 199),
-      db
-        .from("market_requests")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .order("id")
-        .range(offset, offset + 199),
-      ...Object.values(tables).map((t) =>
-        db
-          .from(t)
-          .select("*")
-          .order(t === "club_members" ? "club_id" : "post_id")
-          .order("profile_id")
-          .range(offset, offset + 199),
+      wanted
+        ? noDetails
+        : db
+            .from("private_details")
+            .select("fields")
+            .eq("profile_id", uid)
+            .maybeSingle(),
+      wanted ? noDetails : db.from("colleges").select("name").maybeSingle(),
+      !needs("people")
+        ? empty
+        : db
+            .from("profiles")
+            .select(
+              "id,name:display_name,username,details,official,avatar_path,alumni_year,student_verified",
+            )
+            .order("id")
+            .range(offset, offset + 200),
+      !needs("posts")
+        ? empty
+        : db
+            .from("posts")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(offset, offset + 200),
+      !needs("messages")
+        ? empty
+        : db
+            .rpc("chat_window", {
+              active_thread: c.req.query("thread") || null,
+              depth: Math.min(
+                1000000,
+                Math.max(60, Math.floor(Number(c.req.query("depth")) || 60)),
+              ),
+            })
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(offset, offset + 200),
+      !needs("activity")
+        ? empty
+        : db
+            .from("activity")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(offset, offset + 200),
+      !needs("requests")
+        ? empty
+        : db
+            .from("market_requests")
+            .select("*")
+            .order("created_at", { ascending: false })
+            .order("id")
+            .range(offset, offset + 200),
+      ...markTables.map((t) =>
+        !needs(t)
+          ? empty
+          : db
+              .from(t)
+              .select("*")
+              .order(t === "club_members" ? "club_id" : "post_id")
+              .order("profile_id")
+              .range(offset, offset + 200),
       ),
     ]);
     check(profile.error);
@@ -207,17 +231,27 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       return c.json({ enroll: true, application: registration.data });
     }
     const college_id = profile.data.college_id;
-    for (const result of [
-      hidden,
-      college,
-      people,
-      posts,
-      messages,
-      activity,
-      requests,
-      ...marks,
-    ])
+    check(hidden.error);
+    check(college.error);
+    const pending: string[] = [];
+    // Supabase ranges are inclusive. The extra record avoids an empty final
+    // request on exact multiples of the page size.
+    function trimPage(
+      name: string,
+      result: { data: unknown[] | null; error: { message: string } | null },
+    ) {
       check(result.error);
+      if (result.data && result.data.length > 200) {
+        pending.push(name);
+        result.data.pop();
+      }
+    }
+    trimPage("people", people);
+    trimPage("posts", posts);
+    trimPage("messages", messages);
+    trimPage("activity", activity);
+    trimPage("requests", requests);
+    marks.forEach((result, i) => trimPage(markTables[i], result));
     const covers = await signCovers(db, [
       ...(people.data || []).map((p) => p.avatar_path),
       ...(posts.data || []).flatMap((p) => [
@@ -245,9 +279,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ),
       activity: activity.data,
       requests: requests.data,
-      more: [people, posts, messages, activity, requests, ...marks].some(
-        (r) => r.data?.length === 200,
-      ),
+      more: pending.length > 0,
+      pending,
       posts: await Promise.all(
         (posts.data || []).map(async (p) => ({
           id: p.id,
@@ -501,25 +534,35 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           removeImage(db, path, folder),
         ),
       );
-    await removeImage(db, result.data?.image_path, folder);
+    // The row is already deleted. A storage outage must not invite a repeat deletion.
+    if (result.data?.image_path)
+      await removeImage(db, result.data.image_path, folder).catch(() =>
+        console.warn("Post cover cleanup failed"),
+      );
   } else if (action === "message") {
-    check(
-      (
-        await db.from("messages").insert({
-          sender_id: uid,
-          announcement: b.announcement ? field(b.announcement, 100) : null,
-          reply: b.reply || null,
-          attachment:
-            b.image instanceof File && b.image.size
-              ? await upload(db, b.image, folder + "/chat")
-              : null,
-          college_id,
-          recipient_id: b.peer || null,
-          club_id: b.post || null,
-          body: field(b.body, 1400),
-        })
-      ).error,
-    );
+    const body = field(b.body, 1400);
+    const announcement = b.announcement ? field(b.announcement, 100) : null;
+    const attachment =
+      b.image instanceof File && b.image.size
+        ? await upload(db, b.image, folder + "/chat")
+        : null;
+    const sent = await db.from("messages").insert({
+      sender_id: uid,
+      announcement,
+      reply: b.reply || null,
+      attachment,
+      college_id,
+      recipient_id: b.peer || null,
+      club_id: b.post || null,
+      body,
+    });
+    if (sent.error) {
+      if (attachment && sent.status >= 400 && sent.status < 500)
+        await removeImage(db, attachment, folder + "/chat").catch(() =>
+          console.warn("Attachment cleanup failed"),
+        );
+      check(sent.error);
+    }
   } else if (action === "read") {
     check(
       (
