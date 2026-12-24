@@ -2159,3 +2159,34 @@ label.image-pick {
     display: none;
   }
 }
+.auth-content .otp {
+  display: grid;
+  gap: 16px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.otp p,
+.otp label {
+  margin: 0;
+}
+.auth-content .otp input {
+  font-size: clamp(21px, 5vw, 27px);
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  background: #fff9e6;
+  border: 1px solid #d6b550;
+}
+.otp .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.otp .row button {
+  font-size: 14px;
+  padding: 10px;
+}
+.otp .row button:disabled {
+  color: #766e60;
+  cursor: default;
+}

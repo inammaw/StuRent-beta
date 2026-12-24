@@ -933,21 +933,96 @@
     });
     if (error) throw error;
   }
-  async function authenticate(form: HTMLFormElement, magic = false) {
+  let otpEmail = $state(""),
+    otpOrigin = $state("login"),
+    otpSignup = $state(false);
+  let resendAt = $state(0),
+    seconds = $state(0);
+  $effect(() => {
+    if (mode !== "otp") return;
+    const until = resendAt;
+    const update = () =>
+      (seconds = Math.max(0, Math.ceil((until - Date.now()) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  });
+  function codeError(err: { status?: number; code?: string }, verify = false) {
+    if (err.status === 429 || err.code === "over_email_send_rate_limit")
+      return Error("Too many requests. Please wait before trying again.");
+    if (
+      verify &&
+      (err.status === 403 || err.code === "otp_expired" || err.status === 400)
+    )
+      return Error(
+        "Invalid or expired code. Enter the latest code or request another.",
+      );
+    return Error(
+      verify
+        ? "Could not verify the code. Please try again."
+        : "Could not send a code. Check your email address or create an account.",
+    );
+  }
+  async function beginCode(email: string, origin: string, signup = false) {
+    otpEmail = email;
+    otpOrigin = origin;
+    otpSignup = signup;
+    resendAt = Date.now() + 60000;
+    show("otp");
+    await tick();
+    dialog.querySelector<HTMLInputElement>("[name=token]")?.focus();
+  }
+  async function requestCode(email: string, origin: string, resend = false) {
+    if (resend && Date.now() < resendAt) return;
+    feedback = "";
+    const signup = resend && otpSignup;
+    const result = signup
+      ? await client.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: location.origin + "/" },
+        })
+      : await client.auth.signInWithOtp({
+          email,
+          options: {
+            shouldCreateUser: origin === "register",
+            emailRedirectTo: location.origin + "/",
+          },
+        });
+    if (result.error) throw codeError(result.error);
+    if (!dialog.open || (resend ? mode !== "otp" : mode !== origin)) return;
+    await beginCode(email, origin, signup);
+    if (resend) {
+      const input = dialog.querySelector<HTMLInputElement>("[name=token]");
+      if (input) input.value = "";
+      feedback = "New code requested. Use the latest email.";
+    }
+  }
+  async function verifyCode(form: HTMLFormElement) {
+    feedback = "";
+    const input = form.elements.namedItem("token") as HTMLInputElement;
+    const token = input.value.trim();
+    const result = await client.auth.verifyOtp({
+      email: otpEmail,
+      token,
+      type: "email",
+    });
+    if (result.error || !result.data.session) {
+      input.select();
+      throw codeError(result.error || {}, true);
+    }
+    otpEmail = "";
+    sessionStorage.removeItem("demo");
+    await connect();
+  }
+  async function authenticate(form: HTMLFormElement, code = false) {
     const values = Object.fromEntries(new FormData(form)) as Record<
       string,
       string
     >;
-    if (magic) {
+    if (code) {
       const email = form.elements.namedItem("email") as HTMLInputElement;
-      if (!email.reportValidity()) return;
-      const { error } = await client.auth.signInWithOtp({
-        email: values.email.trim(),
-        options: { emailRedirectTo: location.origin + "/" },
-      });
-      if (error) throw error;
-      feedback =
-        "Check your email for a sign-in link. You can close this window.";
+      if (email.reportValidity()) await requestCode(email.value.trim(), mode);
       return;
     }
     const creds = { email: values.email.trim(), password: values.password };
@@ -960,8 +1035,8 @@
           });
     if (result.error) throw result.error;
     if (!result.data.session) {
-      feedback =
-        "Check your email to confirm your account, then sign in to join your college.";
+      if (dialog.open && mode === "register")
+        await beginCode(creds.email, "register", true);
       return;
     }
     sessionStorage.removeItem("demo");
@@ -1533,7 +1608,10 @@
   <meta property="og:site_name" content="CamBuzz" />
   <meta property="og:url" content={data.origin + "/"} />
   <meta property="og:image" content={data.origin + "/icon-512.png"} />
-  <meta property="og:description" content="Discover events, join clubs, trade textbooks and message verified students at your college." />
+  <meta
+    property="og:description"
+    content="Discover events, join clubs, trade textbooks and message verified students at your college."
+  />
   <meta property="og:title" content="CamBuzz • Your college hive" /><meta
     property="og:type"
     content="website"
@@ -2584,10 +2662,11 @@
         else link();
       }
       mode = "";
+      otpEmail = "";
       error = "";
     }
   }}
-  class={["login", "register"].includes(mode)
+  class={["login", "register", "otp"].includes(mode)
     ? "auth-dialog"
     : mode === "editProfile"
       ? "profile-editor"
@@ -2597,7 +2676,7 @@
           ? "preferences"
           : ""}
 >
-  {#if ["login", "register"].includes(mode)}
+  {#if ["login", "register", "otp"].includes(mode)}
     {#if busy && !loading && !connecting}<div class="auth-progress">
         <BeeLoader status="Checking your account…" />
       </div>{/if}
@@ -2607,7 +2686,11 @@
     <div class="auth-content">
       <div class="row">
         <h2>
-          {mode === "login" ? "Sign in" : "Create account"}
+          {mode === "otp"
+            ? "Check your email"
+            : mode === "login"
+              ? "Sign in"
+              : "Create account"}
         </h2>
         <button
           {@attach hint}
@@ -2617,101 +2700,154 @@
           <X />
         </button>
       </div>
-      {#key mode}<form
+      {#if mode === "otp"}
+        <form
+          class="otp"
           onsubmit={preventDefault((e) =>
-            run(() =>
-              authenticate(
-                e.currentTarget as HTMLFormElement,
-                ((e as SubmitEvent).submitter as HTMLButtonElement)?.value ===
-                  "magic",
-              ),
-            ),
+            run(() => verifyCode(e.currentTarget as HTMLFormElement)),
           )}
         >
+          <p>Enter the one-time code sent to <strong>{otpEmail}</strong>.</p>
           <label>
-            Email<input
-              type="email"
-              name="email"
-              autocomplete="username"
+            Email code
+            <input
+              name="token"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="10"
+              minlength="6"
+              pattern="[0-9]+"
+              title="Enter the digits from your email"
               required
-            />
-          </label><label>
-            Password<input
-              name="password"
-              type="password"
-              minlength={mode === "register" ? 12 : 1}
-              autocomplete={mode === "login"
-                ? "current-password"
-                : "new-password"}
-              required
+              placeholder="••••••"
+              oninput={(e) => {
+                e.currentTarget.value = e.currentTarget.value.replace(
+                  /[^0-9]/g,
+                  "",
+                );
+              }}
             />
           </label>
-          {#if mode === "register"}<small>
-              Use at least 12 characters. Confirm your email to register with
-              your college.
-            </small>{/if}
-          {#if mode === "login"}<button
+          <button class="primary" disabled={busy}>Verify code</button>
+          <div class="row">
+            <button
               type="button"
-              onclick={() => run(recover)}
+              class="soft"
+              disabled={busy || seconds > 0}
+              onclick={() => run(() => requestCode(otpEmail, otpOrigin, true))}
             >
-              Forgot password?
-            </button>{/if}
-          <button class="primary mt-4" disabled={busy}>
-            {busy
-              ? "Please wait…"
-              : mode === "login"
-                ? "Sign in"
-                : "Create account"}
-          </button>
-          <button
-            class="soft mt-3"
-            value="magic"
-            formnovalidate
-            disabled={busy}
+              {seconds ? "Resend in " + seconds + "s" : "Resend code"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onclick={() => show(otpOrigin)}
+            >
+              Change email
+            </button>
+          </div>
+        </form>
+      {:else}
+        {#key mode}<form
+            onsubmit={preventDefault((e) =>
+              run(() =>
+                authenticate(
+                  e.currentTarget as HTMLFormElement,
+                  ((e as SubmitEvent).submitter as HTMLButtonElement)?.value ===
+                    "otp",
+                ),
+              ),
+            )}
           >
-            Email me a sign-in link
-          </button>
-        </form>{/key}
+            <label>
+              Email<input
+                type="email"
+                name="email"
+                value={otpEmail}
+                autocomplete="username"
+                required
+              />
+            </label><label>
+              Password<input
+                name="password"
+                type="password"
+                minlength={mode === "register" ? 12 : 1}
+                autocomplete={mode === "login"
+                  ? "current-password"
+                  : "new-password"}
+                required
+              />
+            </label>
+            {#if mode === "register"}<small>
+                Use at least 12 characters. Verify your email with a one-time
+                code to register with your college.
+              </small>{/if}
+            {#if mode === "login"}<button
+                type="button"
+                onclick={() => run(recover)}
+              >
+                Forgot password?
+              </button>{/if}
+            <button class="primary mt-4" disabled={busy}>
+              {busy
+                ? "Please wait…"
+                : mode === "login"
+                  ? "Sign in"
+                  : "Create account"}
+            </button>
+            <button
+              class="soft mt-3"
+              value="otp"
+              formnovalidate
+              disabled={busy}
+            >
+              Email me a code
+            </button>
+          </form>{/key}
 
-      {#if providerError}<button class="soft" onclick={() => loadProviders()}>
-          Retry loading other sign-in options
-        </button>{/if}
-      {#if providers.google || providers.apple || providers.azure}<div
-          class="stack"
-          role="group"
-          aria-label="Other sign-in methods"
+        {#if providerError}<button class="soft" onclick={() => loadProviders()}>
+            Retry loading other sign-in options
+          </button>{/if}
+        {#if providers.google || providers.apple || providers.azure}<div
+            class="stack"
+            role="group"
+            aria-label="Other sign-in methods"
+          >
+            {#if providers.google}
+              <button
+                class="soft"
+                disabled={busy}
+                onclick={() => run(() => socialLogin("google"))}
+              >
+                Continue with Google
+              </button>{/if}
+            {#if providers.apple}
+              <button
+                class="soft"
+                disabled={busy}
+                onclick={() => run(() => socialLogin("apple"))}
+              >
+                Continue with Apple
+              </button>{/if}
+            {#if providers.azure}
+              <button
+                class="soft"
+                disabled={busy}
+                onclick={() => run(() => socialLogin("azure"))}
+              >
+                Continue with Microsoft
+              </button>{/if}
+          </div>{/if}
+        <button
+          class="auth-switch"
+          onclick={() => show(mode === "login" ? "register" : "login")}
         >
-          {#if providers.google}
-            <button
-              class="soft"
-              disabled={busy}
-              onclick={() => run(() => socialLogin("google"))}
-            >
-              Continue with Google
-            </button>{/if}
-          {#if providers.apple}
-            <button
-              class="soft"
-              disabled={busy}
-              onclick={() => run(() => socialLogin("apple"))}
-            >
-              Continue with Apple
-            </button>{/if}
-          {#if providers.azure}
-            <button
-              class="soft"
-              disabled={busy}
-              onclick={() => run(() => socialLogin("azure"))}
-            >
-              Continue with Microsoft
-            </button>{/if}
-        </div>{/if}
-      <button
-        class="auth-switch"
-        onclick={() => show(mode === "login" ? "register" : "login")}
-      >
-        {mode === "login" ? "Create an account" : "Already registered? Sign in"}
-      </button>
+          {mode === "login"
+            ? "Create an account"
+            : "Already registered? Sign in"}
+        </button>
+      {/if}
       <p role="status">{feedback}</p>
       <div role="alert">{error}</div>
     </div>

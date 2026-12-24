@@ -16,7 +16,7 @@ Open http://localhost:3000. For development use npm run dev. The public site alw
 
 The included project defaults point at the existing CamBuzz Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
 
-Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real confirmation link before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email magic-link configuration.
+Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real email code before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email OTP configuration.
 
 Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
 
