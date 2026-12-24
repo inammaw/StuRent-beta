@@ -40,6 +40,7 @@ begin
  perform set_config('request.jwt.claim.sub',b::text,true);
  perform public.student_review('approve',public.student_review('queue')->0);
  perform set_config('request.jwt.claim.sub',s::text,true);
+ if not exists(select from public.profiles where id=s and student_verified) then raise exception 'Badge missing';end if;
  if public.my_college_id() is distinct from c or (select count(*) from public.profiles)<>2 then raise exception 'Directory leak'; end if;
  if not exists(select from public.private_details where profile_id=s and fields->>'roll'='123') then raise exception 'Missing roll'; end if;
  insert into public.messages(college_id,sender_id,recipient_id,body) values(c,s,a,'same');

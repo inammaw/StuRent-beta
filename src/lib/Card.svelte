@@ -7,16 +7,18 @@
     MessageCircle,
     Users,
   } from "@lucide/svelte";
+  import { campusDate } from "./calendar";
   import { hint } from "./hint";
   import type { Post, State } from "./project";
   interface Props {
+    topLevel?: boolean;
     post: Post;
     state: State;
     open: (p: Post) => void;
     toggle: (p: Post, k: string) => void;
   }
 
-  let { post, state, open, toggle }: Props = $props();
+  let { topLevel = false, post, state, open, toggle }: Props = $props();
   let author = $derived(state.people.find((u) => u.id === post.owner));
   let marks = $derived(state.marks.filter((m) => m.post === post.id));
   let saved = $derived(
@@ -66,14 +68,16 @@
         />{:else}<span class="avatar">{author?.name[0]}</span>{/if}
       <div>
         <strong>{author?.name}</strong><small>
-          {new Date(post.created).toLocaleDateString()} · {post.tag}
+          {campusDate(post.created)} · {post.tag}
         </small>
       </div>
     </div>
     {#if author?.official && post.info?.pinned}<strong>
         📌 Official announcement
       </strong>{/if}
-    <h3>{post.title}</h3>
+    <svelte:element this={topLevel ? "h2" : "h3"} class="card-title">
+      {post.title}
+    </svelte:element>
     <p>{post.body}</p>
     {#if post.image}<img
         class="w-full rounded-xl"
@@ -83,7 +87,7 @@
     <button
       {@attach hint}
       data-hint={liked ? "Unlike" : "Like this post"}
-      aria-label="Like"
+      aria-label={"Like · " + marks.filter((m) => m.kind === "like").length}
       aria-pressed={liked}
       class={{ filled: liked }}
       onclick={() => toggle(post, "like")}
@@ -103,35 +107,49 @@
       </div>
       <div class="copy">
         <span class="tag t{post.pic}">{post.tag}</span>
-        <h3>{post.title}</h3>
+        <svelte:element this={topLevel ? "h2" : "h3"} class="card-title">
+          {post.title}
+        </svelte:element>
         {#if post.kind === "Market"}<strong>
-            {post.info?.price ? "₹" + post.info.price : ""}
+            {post.info?.price ? "₹" + post.info.price : "Contact for terms"}
+          </strong><small>
             {post.info?.condition ? post.info.condition + " · " : ""}{post.info
               ?.status || "Available"}
-          </strong><small>
+          </small><small>
             {post.info?.listingType || "Selling"} · {author?.name || "Student"}
-          </small><span class="market-action">
+          </small>{#if post.place}<small class="pickup">
+              <MapPin size={14} />{post.place}
+            </small>{/if}<span class="market-action">
             {post.owner === state.me
               ? "Manage listing"
               : post.info?.listingType === "Wanted"
                 ? "Offer help"
-                : "View item & request"} →
+                : (post.info?.status || "Available") === "Available"
+                  ? "View item & request"
+                  : "View listing"} →
           </span>{:else if post.kind === "Clubs"}<strong>
             {member ? "Joined" : (post.info?.access || "Open") + " recruitment"}
-          </strong>{:else if post.info?.status === "Cancelled"}<strong>
+          </strong>{#if post.info?.meeting && Date.parse(post.info.meeting) > Date.now()}<small
+              class="meeting"
+            >
+              Next · {new Date(post.info.meeting).toLocaleString("en-IN", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </small>{/if}{:else if post.info?.status === "Cancelled"}<strong>
             Cancelled
           </strong>{/if}
-        <div class="meta">
-          {#if post.start}<Clock />{date.toLocaleTimeString("en-US", {
-              hour: "numeric",
-              minute: "2-digit",
-            })}<i></i>
-          {:else if post.kind === "Clubs"}<Users />{1 +
-              marks.filter((m) => m.kind === "join").length}
-            {marks.some((m) => m.kind === "join") ? "members" : "member"}<i
-            ></i>{/if}
-          {#if post.kind !== "Market"}<MapPin />{/if}{post.place}
-        </div>
+        {#if post.kind !== "Market"}<div class="meta">
+            {#if post.start}<Clock />{date.toLocaleTimeString("en-US", {
+                hour: "numeric",
+                minute: "2-digit",
+              })}<i></i>
+            {:else if post.kind === "Clubs"}<Users />{1 +
+                marks.filter((m) => m.kind === "join").length}
+              {marks.some((m) => m.kind === "join") ? "members" : "member"}<i
+              ></i>{/if}
+            <MapPin />{post.place}
+          </div>{/if}
         {#if post.kind === "Clubs" && member && update}<small class="latest">
             Latest · {update.announcement}
           </small>{/if}

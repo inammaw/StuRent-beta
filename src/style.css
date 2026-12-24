@@ -2267,3 +2267,493 @@ label.image-pick {
   border-radius: 14px;
   color: #5b4822;
 }
+
+/* Campus agenda, listings and personal details */
+.agenda {
+  margin: 18px 0;
+  padding: 16px 20px;
+  border-radius: 20px;
+  background: white;
+  border: 1px solid var(--border);
+}
+.agenda h2,
+.inbox-title {
+  font-size: 21px;
+  letter-spacing: -0.7px;
+}
+.agenda button,
+.progress-line {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 14px;
+  padding: 12px 0;
+  text-align: left;
+}
+.agenda button span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.agenda button b,
+.meeting {
+  background: #eee8ff;
+  color: #4c3478;
+  border-radius: 12px;
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.agenda button + button {
+  border-top: 1px solid var(--border);
+}
+.agenda button:hover span {
+  text-decoration: underline;
+}
+.cancelled {
+  color: #aa2b24;
+  font-weight: 750;
+}
+.progress-line {
+  font-size: 13px;
+  color: #605e56;
+}
+.progress-line progress {
+  height: 10px;
+  flex: 1;
+  width: 0;
+  accent-color: #6d52aa;
+}
+.student .term-prompt {
+  width: 100%;
+  text-align: left;
+  border-radius: 14px;
+}
+.card-title {
+  font-size: 21px;
+  line-height: 1.22;
+  letter-spacing: -0.55px;
+  margin: 8px 0;
+}
+.market-card .copy strong {
+  font-size: 22px;
+  line-height: 1.15;
+}
+.market-card .copy small {
+  display: block;
+  margin: 4px 0;
+}
+.threads h2 {
+  font-size: 18px;
+  margin: 22px 0 10px;
+}
+.chat.opened .talk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.chat.opened .talk > * {
+  flex-shrink: 0;
+}
+.chat.opened #history {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+  overscroll-behavior: contain;
+}
+.bubble.continued {
+  margin-top: -6px;
+}
+#history small button {
+  min-width: 44px;
+  min-height: 44px;
+}
+.bubble small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 0;
+}
+#message {
+  border-top: 1px solid var(--border);
+  padding-top: 9px;
+}
+#message textarea {
+  resize: none;
+  min-height: 46px;
+  margin: 0;
+  field-sizing: content;
+  max-height: 110px;
+}
+@media (min-width: 761px) {
+  .chat.opened {
+    height: max(440px, calc(100dvh - 175px));
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .chat.opened .threads {
+    max-height: none;
+  }
+}
+@media (max-width: 760px) {
+  .bar {
+    gap: 4px;
+    padding: 6px 0;
+  }
+  .bar nav button {
+    padding: 5px 9px;
+  }
+  .bar .tools {
+    gap: 0;
+  }
+  .bar .profile {
+    padding: 0 4px;
+  }
+  .bar .brand {
+    font-size: 21px;
+    gap: 5px;
+  }
+  .bar .logo {
+    font-size: 34px;
+  }
+  .bar .profile svg {
+    display: none;
+  }
+  .bar .tools .circle {
+    padding: 9px;
+  }
+  main {
+    padding-top: 12px;
+  }
+  .hero,
+  .hero.compact {
+    min-height: 0;
+    padding: 15px 16px;
+  }
+  .hero h1,
+  .hero.compact h1 {
+    font-size: clamp(24px, 7vw, 34px);
+    margin: 5px 0 10px;
+  }
+  .hero p {
+    display: none;
+  }
+  .hero > img,
+  .hero.compact > img {
+    width: 52%;
+    right: -3%;
+    bottom: 0;
+  }
+  .hero .college {
+    max-width: 77vw;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.25;
+  }
+  .hero .primary {
+    padding: 10px 14px;
+  }
+  .heading.row {
+    margin: 22px 0 12px;
+  }
+  .catalog.row {
+    margin-top: 6px;
+    flex-wrap: nowrap;
+  }
+  .catalog h1 {
+    font-size: clamp(22px, 6.9vw, 29px);
+  }
+  .catalog .primary {
+    padding: 10px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .filters.shop {
+    margin: 0 0 10px;
+    gap: 6px;
+  }
+  .shop select {
+    max-width: 32%;
+  }
+  .shop input,
+  .shop select,
+  .market-controls select {
+    font-size: 14px;
+    padding: 10px;
+    min-width: 0;
+  }
+  .market-controls.rail {
+    gap: 5px;
+    margin: 0 0 10px;
+  }
+  .market-controls.rail button {
+    padding: 10px 9px;
+    font-size: 13px;
+  }
+  .market-controls label {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    width: 100%;
+    font-size: 13px;
+  }
+  .market-controls select {
+    width: auto;
+    max-width: 75%;
+    padding: 6px 8px;
+    margin: 0;
+  }
+  .market-caption.buying {
+    display: none;
+  }
+  .market-card .cover {
+    aspect-ratio: 2.25;
+  }
+  .market-card .card-title {
+    font-size: 18px;
+  }
+  body:has(.chat.opened) {
+    overflow: hidden;
+  }
+  body:has(.chat.opened) header {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--chat-top, 0);
+    height: 48px;
+    z-index: 5;
+  }
+  body:has(.chat.opened) .bar {
+    min-height: 0;
+    padding: 3px 0;
+  }
+  body:has(.chat.opened) .bar > .brand,
+  body:has(.chat.opened) .tools {
+    display: none;
+  }
+  body:has(.chat.opened) .bar nav button {
+    padding: 3px 8px;
+    font-size: 11px;
+    gap: 1px;
+  }
+  .chat.opened {
+    position: fixed;
+    inset: calc(var(--chat-top, 0px) + 48px) 0 auto;
+    height: calc(var(--chat-height, 100dvh) - 48px);
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    z-index: 4;
+  }
+  .chat.opened .talk {
+    height: 100%;
+    padding: 0 12px max(8px, env(safe-area-inset-bottom));
+  }
+  .chat.opened .back {
+    padding: 7px 0;
+    font-size: 13px;
+    justify-content: start;
+  }
+  .chat.opened .chatbar {
+    padding-bottom: 4px;
+  }
+  .chat.opened #message {
+    padding-top: 6px;
+  }
+  .chat.opened #message textarea {
+    font-size: 16px;
+    max-height: 20dvh;
+  }
+  .talk .attach-preview {
+    max-height: 55px;
+  }
+  .talk .chatmenu[open] > div {
+    overflow: auto;
+    max-height: 65dvh;
+  }
+}
+@media (max-width: 400px) {
+  .term-fields {
+    grid-template-columns: 1fr;
+  }
+  .term-fields select {
+    padding: 12px;
+    font-size: 16px;
+  }
+  .bar nav button {
+    padding: 6px;
+    font-size: 11px;
+  }
+  .catalog .primary svg {
+    display: none;
+  }
+}
+.credential,
+.pin-label,
+.seller-score {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #226448;
+  background: #e5f6eb;
+  padding: 5px 10px;
+  border-radius: 16px;
+  font-weight: 700;
+  font-size: 13px;
+}
+.credential.alumni {
+  background: #ebe6ff;
+  color: #583c8e;
+}
+.pin-label,
+.seller-score {
+  background: #fff3be;
+  color: #725000;
+}
+.gallery,
+.ratings {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.gallery button {
+  padding: 3px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+}
+.gallery button[aria-pressed="true"] {
+  border-color: #513dab;
+}
+.gallery img {
+  width: 62px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.ratings button {
+  padding: 8px;
+  min-height: 44px;
+  background: #fff3be;
+}
+.memberline {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  body:has(.chat.opened) .bar .tools {
+    display: flex;
+    order: 4;
+  }
+  body:has(.chat.opened) .bar .tools .circle {
+    display: none;
+  }
+  body:has(.chat.opened) .bar .tools .avatar {
+    width: 30px;
+    height: 30px;
+  }
+  body:has(.chat.opened) .bar nav {
+    flex: 1;
+    width: auto;
+  }
+  body:has(.chat.opened) .bar nav button {
+    padding-inline: 3px;
+  }
+}
+.market-options {
+  position: relative;
+}
+.market-options summary {
+  font-weight: 700;
+  cursor: pointer;
+  padding: 9px;
+  font-size: 14px;
+}
+.market-options > div {
+  position: absolute;
+  z-index: 4;
+  top: 100%;
+  left: 0;
+  width: min(260px, 85vw);
+  padding: 14px;
+  border: 1px solid var(--border);
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 10px 36px #1e142521;
+}
+.market-options > div label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  margin: 5px 0 12px;
+}
+.market-options > div select {
+  max-width: 60%;
+}
+.market-options > div input {
+  width: 20px;
+  margin: 0;
+}
+.market-options > div button {
+  background: #f4f1e9;
+  width: 100%;
+}
+@media (max-width: 760px) {
+  .market-controls.rail {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: stretch;
+  }
+  .market-controls.rail button {
+    padding-inline: 6px;
+  }
+  .market-controls.rail > .market-options {
+    grid-column: 1/2;
+    grid-row: 2;
+  }
+  .market-controls.rail > label {
+    grid-column: 2/-1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .market-options summary {
+    font-size: 13px;
+    padding: 9px 0;
+  }
+}
+.market-card .copy small.pickup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #635f56;
+}
+.bubble small {
+  white-space: normal;
+}
+.bubble small time {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.delivery {
+  font-weight: 700;
+}
+.delivery.seen {
+  color: #135946;
+}
+@media (max-width: 760px) {
+  body:has(.chat.opened) .bar .tools .profile {
+    min-height: 42px;
+    min-width: 42px;
+    padding: 4px;
+  }
+  #history small button {
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .bubble {
+    padding: 10px 12px;
+    max-width: 89%;
+  }
+}

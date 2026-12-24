@@ -117,7 +117,10 @@ try:
             page.get_by_label('Club update').fill('Bring a board')
             click('Publish announcement')
             expect(page.locator('article.announce')).to_contain_text('Bring a board')
+            click('Pin announcement')
+            expect(page.locator('.pin-label')).to_have_text('Pinned')
             page.reload()
+            expect(page.locator('.pin-label')).to_have_text('Pinned')
             expect(page.locator('article.announce')).to_contain_text('First meeting')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             click('Marketplace')
@@ -143,10 +146,13 @@ try:
                 page.locator('[name='+field+']').fill(value)
             page.locator('[name=tag]').select_option('Textbooks')
             page.locator('[name=image]').set_input_files('static/icon-192.png')
+            page.locator('[name=photo2]').set_input_files('static/icon-512.png')
             click('Publish')
             expect(page.locator('main')).to_contain_text('Calculus')
             page.locator('.open').filter(has_text='Calculus').click()
-            expect(page.locator('dialog img[src^="data:"]')).to_be_visible()
+            expect(page.locator('dialog .sheet-cover img[src^="data:"]')).to_be_visible()
+            click('Show photo 2')
+            expect(page.get_by_label('Show photo 2')).to_have_attribute('aria-pressed','true')
             close()
             page.locator('.open').filter(has_text='Calculus').click()
             click('Edit')
@@ -163,6 +169,7 @@ try:
             click('Add')
             click('Make admin')
             expect(page.locator('dialog')).to_contain_text('Demote')
+            expect(page.get_by_role('button',name='Transfer ownership')).to_be_visible()
             click('Admins only')
             expect(page.locator('dialog')).to_contain_text('Allow everyone')
             close()
@@ -186,6 +193,10 @@ try:
             click('Send')
             expect(page.locator('#history')).to_contain_text('Yes!')
             page.evaluate('navigator.serviceWorker.ready.then(() => true)')
+            if width == 360:
+                page.set_viewport_size({'width':360,'height':410})
+                expect(page.get_by_label('Message',exact=True)).to_be_in_viewport(ratio=1)
+                page.set_viewport_size({'width':360,'height':860})
             page.context.set_offline(True)
             page.reload()
             expect(page.locator('#history')).to_contain_text('Yes!')
@@ -193,7 +204,26 @@ try:
             click('Sell')
             expect(page.locator('main')).to_contain_text('Calculus')
             page.context.set_offline(False)
-            click('Account')
+            if width == 360:
+                # Move two RSVPs through different states in the isolated sample campus.
+                page.evaluate('''() => {
+                  const state = JSON.parse(sessionStorage.demo);
+                  const [live, cancelled] = state.posts.filter(p => p.kind === "Events");
+                  live.start = Date.now() - 300000;
+                  cancelled.info = {status:"Cancelled",cancelledAt:new Date().toISOString()};
+                  for (const p of [live,cancelled])
+                    state.marks.push({kind:"going",uid:state.me,post:p.id});
+                  sessionStorage.demo = JSON.stringify(state);
+                }''')
+                page.reload()
+                click('My Hive')
+                expect(page.locator('.agenda')).to_contain_text('Live now')
+                click('Account')
+                click('My events')
+                expect(page.locator('main')).to_contain_text('Live now')
+                expect(page.locator('main .cancelled')).to_contain_text('Cancelled')
+            else:
+                click('Account')
             click('Sign out')
             click('Sign in')
             expect(page.locator('[name=email]')).to_be_visible()

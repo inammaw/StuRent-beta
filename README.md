@@ -84,3 +84,13 @@ The signed-in account claims its reservation once via claim_admin(). Campus admi
 Use Messages → New group, then Conversation options → Manage room to add students. Room creators control admin appointments. Room admins can moderate messages, approve join requests, remove regular members, and switch posting to admins only. Club leaders have the same chat controls.
 
 The public build ignores the old DEMO variable. Production requires working Supabase Auth email delivery. Test the confirmation and redirect before inviting students. Never set STURENT_TEST_FIXTURES in a deployment.
+
+## Campus experience
+
+Apply the migrations through `20261228092000_review_badges.sql` in order before deploying this version. The admin Students tab allows confirmation of graduation for Year 4, Semester 8 and reversal of that decision. This updates the badge only. Verified student badges require a recorded campus approval. Use the private admin log for recent moderation reasons.
+
+Room owners can transfer ownership to an existing admin and remain an admin. A room has one pinned announcement. Direct typing signals carry no text, expire from view after six seconds and are cleaned up every minute. Message windows retain unread messages and announcements. Opening search requests longer history for the selected conversation.
+
+Listings support a cover and two additional photos. After accepting a request, the owner confirms the exchange before the requester can rate it once. Seller averages cover rated, visible listings on the same campus. Removing a listing also removes its associated feedback.
+
+Run `npm test` with Chromium and Python Playwright installed. The rollback-only checks in `tests/community.sql` and `tests/registration.sql` exercise the new database behavior with temporary records. Verify real-time delivery on two signed-in staging devices before a campus-wide release.

@@ -32,6 +32,13 @@ function check(error: { message: string } | null) {
       "Could not complete this action. Check your membership and try again.",
     );
 }
+function extraPaths(info?: Record<string, unknown>) {
+  return [info?.photo2, info?.photo3].filter(
+    (path): path is string =>
+      typeof path === "string" &&
+      /^[^/]+\/[^/]+\/(sb-)?[a-f0-9-]{36}\.webp$/.test(path),
+  );
+}
 function field(v: unknown, length: number) {
   if (typeof v !== "string" || !v.trim() || v.length > length)
     reject("Check the form fields.");
@@ -150,7 +157,9 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       db.from("colleges").select("name").maybeSingle(),
       db
         .from("profiles")
-        .select("id,name:display_name,username,details,official,avatar_path")
+        .select(
+          "id,name:display_name,username,details,official,avatar_path,alumni_year,student_verified",
+        )
         .order("id")
         .range(offset, offset + 199),
       db
@@ -160,8 +169,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         .order("id")
         .range(offset, offset + 199),
       db
-        .from("messages")
-        .select("*")
+        .rpc("chat_window", {
+          active_thread: c.req.query("thread") || null,
+          depth: Math.min(
+            1000000,
+            Math.max(60, Math.floor(Number(c.req.query("depth")) || 60)),
+          ),
+        })
         .order("created_at", { ascending: false })
         .order("id")
         .range(offset, offset + 199),
@@ -206,7 +220,10 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       check(result.error);
     const covers = await signCovers(db, [
       ...(people.data || []).map((p) => p.avatar_path),
-      ...(posts.data || []).map((p) => p.image_path),
+      ...(posts.data || []).flatMap((p) => [
+        p.image_path,
+        ...extraPaths(p.info),
+      ]),
     ]);
     return c.json({
       privateFields: hidden.data?.fields || {},
@@ -234,6 +251,17 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       posts: await Promise.all(
         (posts.data || []).map(async (p) => ({
           id: p.id,
+          spotlight: p.spotlight,
+          gallery:
+            p.kind === "market"
+              ? (
+                  await Promise.all(
+                    extraPaths(p.info).map((path) =>
+                      readImage(path, college_id + "/" + p.author_id, covers),
+                    ),
+                  )
+                ).filter(Boolean)
+              : [],
           privateGroup: p.private_group,
           locked: p.locked,
           owner: p.author_id,
@@ -250,27 +278,33 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           pic: Number(p.image_path) || 0,
           image: await readImage(
             p.image_path,
-            college_id + "/" + p.author_id,
+            p.kind === "club" &&
+              p.inherited_cover &&
+              p.inherited_cover === p.image_path
+              ? college_id + "/" + p.inherited_cover.split("/")[1]
+              : college_id + "/" + p.author_id,
             covers,
           ),
         })),
       ),
       messages: await Promise.all(
-        (messages.data || []).reverse().map(async (m) => ({
-          reply: m.reply,
-          image: await readImage(
-            m.attachment,
-            college_id + "/" + m.sender_id + "/chat",
-          ),
-          id: m.id,
-          sender: m.sender_id,
-          announcement: m.announcement,
-          recipient: m.recipient_id,
-          club: m.club_id,
-          time: Date.parse(m.created_at),
-          body: m.body,
-          seen: !!m.seen_at,
-        })),
+        (messages.data || [])
+          .reverse()
+          .map(async (m: Record<string, string>) => ({
+            reply: m.reply,
+            image: await readImage(
+              m.attachment,
+              college_id + "/" + m.sender_id + "/chat",
+            ),
+            id: m.id,
+            sender: m.sender_id,
+            announcement: m.announcement,
+            recipient: m.recipient_id,
+            club: m.club_id,
+            time: Date.parse(m.created_at),
+            body: m.body,
+            seen: !!m.seen_at,
+          })),
       ),
       marks: marks.flatMap((result, i) =>
         (result.data || []).map((m) => ({
@@ -334,6 +368,22 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     const starts_at = kind === "event" ? field(b.start, 40) : null;
     if (starts_at && !(Date.parse(starts_at) > Date.now()))
       reject("Choose a future time.");
+    const gallery: Record<string, string> = {};
+    let previousPhotos: string[] = [];
+    if (kind === "market" && b.edit) {
+      const old = await db
+        .from("posts")
+        .select("info")
+        .eq("id", field(b.edit, 36))
+        .eq("author_id", uid)
+        .eq("kind", kind)
+        .single();
+      check(old.error);
+      previousPhotos = extraPaths(old.data?.info);
+      for (const key of ["photo2", "photo3"])
+        if (old.data?.info?.[key] && !b["remove" + key])
+          gallery[key] = old.data.info[key];
+    }
     const row = {
       kind,
       info: {
@@ -343,6 +393,16 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         condition: b.condition,
         status: b.status,
         access: b.access,
+        meeting:
+          kind === "club" &&
+          typeof b.meeting === "string" &&
+          Number.isFinite(Date.parse(b.meeting))
+            ? new Date(b.meeting).toISOString()
+            : undefined,
+        cancelledAt:
+          kind === "event" && b.status === "Cancelled"
+            ? new Date().toISOString()
+            : undefined,
         end: b.end,
         pinned: b.pinned,
       },
@@ -354,33 +414,60 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       location: kind === "hive" ? null : field(b.place, 100),
       starts_at,
     };
-    const image_path =
-      b.image instanceof File && b.image.size
-        ? await upload(db, b.image, folder)
-        : String(
-            [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
-          );
-    const { author_id, kind: section, college_id: campus, ...editable } = row;
-    const result = b.edit
-      ? await db
-          .from("posts")
-          .update({
-            ...editable,
-            image_path:
-              (b.image instanceof File && b.image.size) || b.coverChanged
-                ? image_path
-                : undefined,
-          })
-          .eq("id", field(b.edit, 36))
-          .eq("author_id", uid)
-          .eq("kind", kind)
-          .select("id")
-          .single()
-      : await db.from("posts").insert({ ...row, image_path });
-    if (result.error) {
-      await removeImage(db, image_path, folder);
-      check(result.error);
+    const saved: string[] = [];
+    async function storePhoto(file: File) {
+      const key = await upload(db, file, folder);
+      saved.push(key);
+      return key;
     }
+    try {
+      if (kind === "market") {
+        for (const key of ["photo2", "photo3"]) {
+          const photo = b[key];
+          if (photo instanceof File && photo.size)
+            gallery[key] = await storePhoto(photo);
+        }
+        if (!gallery.photo2 && gallery.photo3) {
+          gallery.photo2 = gallery.photo3;
+          delete gallery.photo3;
+        }
+        Object.assign(row.info, gallery);
+      }
+      const image_path =
+        b.image instanceof File && b.image.size
+          ? await storePhoto(b.image)
+          : String(
+              [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
+            );
+      const { author_id, kind: section, college_id: campus, ...editable } = row;
+      const result = b.edit
+        ? await db
+            .from("posts")
+            .update({
+              ...editable,
+              image_path:
+                (b.image instanceof File && b.image.size) || b.coverChanged
+                  ? image_path
+                  : undefined,
+            })
+            .eq("id", field(b.edit, 36))
+            .eq("author_id", uid)
+            .eq("kind", kind)
+            .select("id")
+            .single()
+        : await db.from("posts").insert({ ...row, image_path });
+      check(result.error);
+    } catch (error) {
+      await Promise.allSettled(
+        saved.map((path) => removeImage(db, path, folder)),
+      );
+      throw error;
+    }
+    await Promise.allSettled(
+      previousPhotos
+        .filter((path) => !Object.values(gallery).includes(path))
+        .map((path) => removeImage(db, path, folder)),
+    );
   } else if (action === "mark") {
     if (typeof b.kind !== "string" || !Object.hasOwn(tables, b.kind))
       reject("Invalid selection");
@@ -405,9 +492,15 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       .delete()
       .eq("id", field(b.post, 36))
       .eq("author_id", uid)
-      .select("image_path")
+      .select("image_path,info,kind")
       .single();
     check(result.error);
+    if (result.data?.kind === "market")
+      await Promise.allSettled(
+        extraPaths(result.data.info).map((path) =>
+          removeImage(db, path, folder),
+        ),
+      );
     await removeImage(db, result.data?.image_path, folder);
   } else if (action === "message") {
     check(

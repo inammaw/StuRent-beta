@@ -6,10 +6,12 @@
   let {
     client,
     state: campus,
+    openPost,
     refresh,
   }: {
     client: SupabaseClient;
     state: State;
+    openPost: (p: State["posts"][number]) => void;
     refresh: () => Promise<void>;
   } = $props();
   type Application = {
@@ -100,6 +102,34 @@
   const match = (s: string) =>
     s.toLowerCase().includes(query.trim().toLowerCase());
   let content = $derived(campus.posts.filter((p) => !p.privateGroup));
+  async function graduation(id: string, restore: boolean) {
+    if (
+      working ||
+      !confirm(
+        (restore
+          ? "Restore student status for "
+          : "Confirm graduation this year for ") +
+          display(id) +
+          "? This changes their badge and keeps campus access.",
+      )
+    )
+      return;
+    working = true;
+    error = "";
+    try {
+      const result = await client.rpc("community_action", {
+        op: restore ? "restore" : "graduate",
+        subject: id,
+      });
+      if (result.error) throw result.error;
+      await refresh();
+    } catch {
+      error = "Unable to change graduation status.";
+    } finally {
+      working = false;
+    }
+  }
+  let notes = $state<Record<string, string>>({});
   async function execute(op = "overview", subject?: string) {
     if (working || !campus.admin) return;
     if (subject && !confirm(op + " this entry? This action will be logged."))
@@ -108,11 +138,19 @@
     error = "";
     try {
       if (op !== "overview") {
-        const result = await client.rpc("admin_op", {
-          op,
-          subject: subject || null,
-        });
+        const result =
+          subject && (op === "Resolve" || op === "Reopen")
+            ? await client.rpc("report_decision", {
+                operation: op,
+                report_id: subject,
+                reason: notes[subject]?.trim(),
+              })
+            : await client.rpc("admin_op", {
+                op,
+                subject: subject || null,
+              });
         if (result.error) throw result.error;
+        if (subject) delete notes[subject];
         if (op === "Invite") {
           invitation = result.data.code;
           copied = false;
@@ -250,10 +288,26 @@
                   "Reported content"}
             </h3>
             <p>{r.body}</p>
+            {const linked = $derived(content.find((p) => p.id === r.post))}
+            {#if linked}<button class="soft" onclick={() => openPost(linked)}>
+                View reported post
+              </button>{/if}
+            {#each overview.audit.filter((log) => log.subject === r.id) as log}
+              <small>
+                {stamp(log.logged_at)} · {display(log.actor)} · {log.action}
+              </small>
+            {/each}
+            <label>
+              Decision note · admins only<input
+                maxlength="240"
+                bind:value={notes[r.id]}
+                placeholder="Explain this decision"
+              />
+            </label>
           </div>
           <button
             class="soft"
-            disabled={working}
+            disabled={working || !notes[r.id]?.trim()}
             onclick={() => execute(r.resolved_at ? "Reopen" : "Resolve", r.id)}
           >
             {r.resolved_at ? "Reopen" : "Resolve"}
@@ -272,6 +326,14 @@
                   : "Student"} · {p.id.slice(0, 8)}
             </small>
           </div>
+          {#if p.id !== campus.me && (p.alumni_year || (p.details?.year === "4" && p.details?.semester === "8"))}
+            <button
+              class="soft"
+              disabled={working}
+              onclick={() => graduation(p.id, !!p.alumni_year)}
+            >
+              {p.alumni_year ? "Restore student status" : "Confirm graduation"}
+            </button>{/if}
           {#if p.id !== campus.me}<button
               class="soft"
               disabled={working}

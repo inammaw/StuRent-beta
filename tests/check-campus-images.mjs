@@ -77,6 +77,10 @@ for (const kind of ["Market", "Events", "Clubs", "profile"]) {
   }))
     body.set(k, v);
   body.set("image", blob, "picture.png");
+  if (kind === "Market") {
+    body.set("photo2", blob, "side.png");
+    body.set("photo3", blob, "back.png");
+  }
   const res = await raw(
     process.env.ORIGIN + "/api/" + (kind === "profile" ? "profile" : "post"),
     { method: "POST", headers, body },
@@ -86,7 +90,7 @@ for (const kind of ["Market", "Events", "Clubs", "profile"]) {
 const state = await (
   await raw(process.env.ORIGIN + "/api/state", { headers })
 ).json();
-assert.equal(keys.size, 4);
+assert.equal(keys.size, 6);
 assert.equal(details.instagram, "https://instagram.com/cam.buzz");
 assert.equal(details.portfolio, "https://example.org/");
 assert.equal(details.semester, "5");
@@ -111,6 +115,7 @@ for (const bad of [
   );
 }
 assert.equal(state.posts.length, 3);
+assert.equal(state.posts.find((p) => p.kind === "Market").gallery.length, 2);
 assert.match(state.people[0].avatar, /signed\/college\/student\/avatars\/sb-/);
 for (const post of state.posts)
   assert.match(post.image, /signed\/college\/student\/sb-/);

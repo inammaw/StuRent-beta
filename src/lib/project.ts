@@ -12,6 +12,8 @@ export const sections = {
 } as const;
 export type Section = keyof typeof sections;
 export type Person = {
+  alumni_year?: number;
+  student_verified?: boolean;
   username?: string;
   id: string;
   name: string;
@@ -21,6 +23,8 @@ export type Person = {
   details?: Record<string, string>;
 };
 export type Post = {
+  spotlight?: string;
+  gallery?: string[];
   privateGroup?: boolean;
   locked?: boolean;
   info?: Record<string, string>;
@@ -71,6 +75,8 @@ export type State = {
     id: string;
     post_id: string;
     requester_id: string;
+    rating?: number;
+    completed_at?: string;
     note: string;
     status: string;
     updated_at?: string;

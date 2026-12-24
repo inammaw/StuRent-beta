@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { eventStatus, finishTime, campusDate } from "../lib/calendar";
   import { preventDefault } from "svelte/legacy";
 
   import { onMount, tick } from "svelte";
@@ -6,6 +7,7 @@
   import { hint } from "../lib/hint";
   import ProfileInfo from "../lib/ProfileInfo.svelte";
   import BrandIcon from "../lib/BrandIcon.svelte";
+  import ProductPhotos from "../lib/ProductPhotos.svelte";
   import StudyTerm from "../lib/StudyTerm.svelte";
   import { networks, extraDetails } from "../lib/profile";
   import Registration from "../lib/Registration.svelte";
@@ -127,6 +129,8 @@
     failed = $state(false),
     marketMode = $state("Buy"),
     marketSort = $state("Newest"),
+    listingFilter = $state("All"),
+    availableOnly = $state(false),
     day = $state(""),
     month = $state(localDate(Date.now()).slice(0, 7)),
     calendar = $state(false),
@@ -254,9 +258,13 @@
     else uploadPreview = src;
   }
   // Leave room for form fields below the serverless request limit.
-  async function fitUpload(data: FormData) {
-    const file = data.get("image");
-    if (!(file instanceof File) || file.size <= 4 * 1024 * 1024) return;
+  async function fitUpload(
+    data: FormData,
+    key = "image",
+    budget = 4 * 1024 * 1024,
+  ) {
+    const file = data.get(key);
+    if (!(file instanceof File) || file.size <= budget) return;
     const bitmap = await createImageBitmap(file).catch(() => null);
     if (!bitmap)
       throw Error("This image cannot be opened. Please choose another.");
@@ -272,9 +280,26 @@
       (await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/webp", 0.88),
       ));
-    if (!blob || blob.size > 4 * 1024 * 1024)
+    if (!blob || blob.size > budget)
       throw Error("Choose a smaller photo and try again.");
-    data.set("image", blob, "photo.webp");
+    data.set(key, blob, "photo.webp");
+  }
+  async function searchHistory() {
+    if (
+      !hive ||
+      hive.demo ||
+      conversation.length <= historyDepth ||
+      historyDepth === 1000000
+    )
+      return;
+    const old = historyDepth;
+    historyDepth = 1000000;
+    try {
+      await refresh();
+    } catch (e) {
+      historyDepth = old;
+      throw e;
+    }
   }
   function closeTools() {
     if (menu) menu.open = false;
@@ -371,12 +396,55 @@
   }
   function changeMarket(tab: string) {
     marketMode = tab;
+    listingFilter = "All";
+    availableOnly = false;
     query = "";
     filter = "All";
     if (hive) sessionStorage.setItem("market." + hive.me, tab);
   }
-  function finishTime(p: Post) {
-    return Date.parse(p.info?.end || "") || p.start + 3600000;
+  function profilePosts(id: string, tab: string) {
+    if (tab === "My events")
+      return posts
+        .filter(
+          (p) =>
+            p.kind === "Events" &&
+            finishTime(p) > clock &&
+            (has(hive, p, "going") || p.owner === id),
+        )
+        .sort(
+          (a, b) =>
+            Number(eventStatus(a, clock) === "Cancelled") -
+              Number(eventStatus(b, clock) === "Cancelled") ||
+            a.start - b.start,
+        );
+    if (tab === "Clubs")
+      return posts.filter(
+        (p) =>
+          p.kind === "Clubs" &&
+          (p.owner === id ||
+            hive?.marks.some(
+              (m) => m.post === p.id && m.kind === "join" && m.uid === id,
+            )),
+      );
+    return posts.filter(
+      (p) =>
+        p.owner === id &&
+        (tab === "Listings"
+          ? p.kind === "Market"
+          : ["Hive", "Events"].includes(p.kind)),
+    );
+  }
+  function profileProgress() {
+    const d = me?.details;
+    return (
+      [
+        me?.name,
+        me?.avatar || me?.photo,
+        d?.department,
+        d?.semester,
+        d?.bio || hive?.privateFields?.bio,
+      ].filter(Boolean).length * 20
+    );
   }
   function profile(id: string) {
     go("Profile", false);
@@ -689,7 +757,8 @@
     if (result.error) throw result.error;
     feedback = "Check your email for the password reset link.";
   }
-  let version = 0;
+  let version = 0,
+    lastSync = 0;
   let unsubscribe = () => {};
   function scrollChat(box: HTMLElement) {
     const near = box.scrollHeight - box.clientHeight - box.scrollTop < 100;
@@ -707,6 +776,7 @@
     return hive?.people.find((u) => u.id === id)?.name || "Student";
   }
   let messageLimit = $state(60),
+    historyDepth = $state(60),
     photoUrl = $state(""),
     previewProfile = $state(false),
     dirty = $state(false);
@@ -725,7 +795,10 @@
       marketMode = sessionStorage.getItem("market." + hive.me) || "Buy";
     if ((peer || room) && hive)
       drafts.set(hive.me + "/" + (peer || room), draft);
+    typingPeer = "";
+    lastSignal = 0;
     messageLimit = 60;
+    historyDepth = 60;
     previewProfile = false;
     clubId = "";
     searching = false;
@@ -757,6 +830,96 @@
     feedback = "";
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
+  }
+  let galleryIndex = $state(0);
+  let sellerStats = $state<{ average: number; total: number } | null>(null);
+
+  $effect(() => {
+    const listing = current;
+    galleryIndex = 0;
+    sellerStats = null;
+    if (mode !== "detail" || listing?.kind !== "Market" || !hive) return;
+    if (hive.demo) {
+      const ratings = (hive.requests || []).filter(
+        (r) =>
+          r.rating &&
+          posts.find((item) => item.id === r.post_id)?.owner === listing.owner,
+      );
+      if (ratings.length)
+        sellerStats = {
+          total: ratings.length,
+          average:
+            ratings.reduce((sum, r) => sum + (r.rating || 0), 0) /
+            ratings.length,
+        };
+      return;
+    }
+    let alive = true;
+    void client
+      .rpc("seller_summary", { seller: listing.owner })
+      .then(({ data }) => {
+        if (alive && data?.total) sellerStats = data;
+      });
+    return () => {
+      alive = false;
+    };
+  });
+  async function community(
+    p: Post,
+    op: string,
+    target: string | null,
+    score?: number,
+  ) {
+    if (!hive) return;
+    if (
+      op === "handover" &&
+      !confirm(
+        "Transfer ownership to " +
+          name(target!) +
+          "? You will remain an admin. Only the new owner can transfer it back.",
+      )
+    )
+      return;
+    if (
+      op === "complete" &&
+      !confirm(
+        "Confirm the exchange is complete? This closes the listing and allows feedback.",
+      )
+    )
+      return;
+    if (
+      op === "rate" &&
+      !confirm("Submit " + score + " out of 5 stars? This rating is final.")
+    )
+      return;
+    if (!hive.demo)
+      await write(
+        client.rpc("community_action", {
+          op,
+          subject: p.id,
+          target,
+          score: score ?? null,
+        }),
+      );
+    else {
+      if (op === "spotlight") p.spotlight = target || undefined;
+      if (op === "handover" && target) {
+        const member = hive.marks.find(
+          (m) => m.post === p.id && m.uid === target && m.kind === "join",
+        );
+        if (!member) return;
+        member.uid = p.owner;
+        member.role = "leader";
+        p.owner = target;
+      }
+      const r = hive.requests?.find((r) => r.id === target);
+      if (r && op === "complete") {
+        r.completed_at = new Date().toISOString();
+        p.info = { ...p.info, status: "Sold" };
+      }
+      if (r && op === "rate") r.rating = score;
+      persist();
+    }
   }
   function detail(p: Post) {
     if (p.privateGroup) {
@@ -815,8 +978,12 @@
   }
   async function refresh(login = false) {
     const id = ++version;
+    const expanded = (peer || room) && historyDepth > 60;
+    const args = expanded
+      ? "thread=" + encodeURIComponent(peer || room) + "&depth=" + historyDepth
+      : "";
     const [state, claim] = await Promise.all([
-      api("state"),
+      api(args ? "state?" + args : "state"),
       login ? client.rpc("claim_admin") : null,
     ]);
     if (id !== version) return;
@@ -826,13 +993,16 @@
     const next = claim?.data && !state.admin ? await api("state") : state;
     for (let offset = 200; next.more; offset += 200) {
       if (id !== version) return;
-      const part = await api("state?offset=" + offset);
+      const part = await api(
+        "state?offset=" + offset + (args ? "&" + args : ""),
+      );
       for (const key of ["people", "posts", "activity", "marks", "requests"])
         next[key].push(...part[key]);
       next.messages.unshift(...part.messages);
       next.more = part.more;
     }
     if (id !== version) return;
+    lastSync = Date.now();
     enrolling = !!next.enroll;
     hive = enrolling ? null : next;
     if (enrolling) {
@@ -868,6 +1038,22 @@
       refresh().catch(() => (error = "Could not sync. Check your connection."));
     }, 350);
   }
+  let typingPeer = $state("");
+  let typingTimeout: ReturnType<typeof setTimeout>;
+  let lastSignal = 0;
+  function signalTyping(e: Event) {
+    if (
+      !peer ||
+      !hive ||
+      hive.demo ||
+      offline ||
+      !(e.target as HTMLTextAreaElement).value.trim() ||
+      Date.now() - lastSignal < 2500
+    )
+      return;
+    lastSignal = Date.now();
+    void client.rpc("signal_typing", { peer }).then(() => {});
+  }
   async function connect() {
     dialog.close();
     go("Hive");
@@ -881,11 +1067,18 @@
     if (!channel) {
       channel = client
         .channel("hive")
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public" },
-          scheduleRefresh,
-        )
+        .on("postgres_changes", { event: "*", schema: "public" }, (event) => {
+          if (event.table !== "chat_typing") {
+            scheduleRefresh();
+            return;
+          }
+          const row = event.new as { sender?: string; recipient?: string };
+          if (peer && row.recipient === hive?.me && row.sender === peer) {
+            typingPeer = peer;
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => (typingPeer = ""), 4500);
+          }
+        })
         .subscribe();
     }
   }
@@ -1066,6 +1259,20 @@
     returning = !!localStorage.getItem("returning");
     localStorage.setItem("returning", "1");
     const initial = location.hash;
+    const viewport = window.visualViewport;
+    const resizeChat = () => {
+      document.documentElement.style.setProperty(
+        "--chat-height",
+        (viewport?.height || innerHeight) + "px",
+      );
+      document.documentElement.style.setProperty(
+        "--chat-top",
+        (viewport?.offsetTop || 0) + "px",
+      );
+    };
+    resizeChat();
+    viewport?.addEventListener("resize", resizeChat);
+    viewport?.addEventListener("scroll", resizeChat);
     const timerClock = setInterval(() => (clock = Date.now()), 30000);
     window.addEventListener("hashchange", restore);
     void loadProviders();
@@ -1120,13 +1327,23 @@
       }
     }).finally(() => (loading = false));
     const timer = setInterval(() => {
-      if (hive && !hive.demo && !busy && !document.hidden && !offline)
+      if (
+        hive &&
+        !hive.demo &&
+        !busy &&
+        !document.hidden &&
+        !offline &&
+        Date.now() - lastSync >= 40000
+      )
         refresh().catch(() => (error = "Unable to refresh your hive."));
     }, 45000);
     return () => {
       unsubscribe();
       clearInterval(timer);
       clearInterval(timerClock);
+      clearTimeout(typingTimeout);
+      viewport?.removeEventListener("resize", resizeChat);
+      viewport?.removeEventListener("scroll", resizeChat);
       clearTimeout(refreshTimeout);
       window.removeEventListener("hashchange", restore);
       motion.removeEventListener("change", update);
@@ -1176,7 +1393,22 @@
   }
   async function publish(form: HTMLFormElement) {
     const body = new FormData(form);
-    await fitUpload(body);
+    const photos = ["image", "photo2", "photo3"].filter((k) => {
+      const f = body.get(k);
+      return f instanceof File && f.size;
+    });
+    for (const key of photos)
+      await fitUpload(body, key, Math.floor((4 * 1024 * 1024) / photos.length));
+    const gallery = await Promise.all(
+      ["photo2", "photo3"].map(async (k, i) => {
+        const f = body.get(k);
+        return hive?.demo && f instanceof File && f.size
+          ? await preview(f)
+          : body.has("remove" + k)
+            ? ""
+            : editing?.gallery?.[i] || "";
+      }),
+    );
     const photo = body.get("image");
     const demoImage =
       hive?.demo && photo instanceof File && photo.size
@@ -1212,11 +1444,17 @@
       }
       body.set("end", new Date(val("end")).toISOString());
     }
+    if (kind === "Clubs" && val("meeting"))
+      body.set("meeting", new Date(val("meeting")).toISOString());
+    if (kind === "Events" && val("status") === "Cancelled")
+      body.set("cancelledAt", new Date().toISOString());
     await change("post", body, (v) => {
       const updated = {
         id: editing?.id || crypto.randomUUID(),
         info: Object.fromEntries(
           [
+            "meeting",
+            "cancelledAt",
             "price",
             "condition",
             "access",
@@ -1236,6 +1474,8 @@
         start,
         pic: Number(val("pic")),
         image: demoImage || editing?.image,
+        gallery: gallery.filter(Boolean),
+        spotlight: editing?.spotlight,
       };
       if (editing)
         v.posts = v.posts.map((p) => (p.id === editing?.id ? updated : p));
@@ -1402,13 +1642,47 @@
   let posts = $derived((hive?.posts || []).filter((p) => !p.privateGroup));
   let rooms = $derived((hive?.posts || []).filter((p) => p.kind === "Clubs"));
   let current = $derived(hive?.posts.find((p) => p.id === selected));
+  let galleryImages = $derived(
+    current
+      ? ([current.image, ...(current.gallery || [])].filter(
+          Boolean,
+        ) as string[])
+      : [],
+  );
   let events = $derived(
     posts
       .filter((p) => p.start > clock && p.info?.status !== "Cancelled")
       .sort((a, b) => a.start - b.start),
   );
+  let today = $derived(
+    posts
+      .filter(
+        (p) =>
+          p.kind === "Events" &&
+          finishTime(p) > clock &&
+          (p.start <= clock || campusDate(p.start) === campusDate(clock)) &&
+          eventStatus(p, clock) !== "Cancelled",
+      )
+      .sort(
+        (a, b) =>
+          Number(has(hive, b, "going")) - Number(has(hive, a, "going")) ||
+          a.start - b.start,
+      ),
+  );
   let alerts = $derived(
     [
+      ...posts
+        .filter(
+          (p) =>
+            p.kind === "Events" &&
+            p.info?.status === "Cancelled" &&
+            has(hive, p, "going"),
+        )
+        .map((p) => ({
+          p,
+          time: Date.parse(p.info?.cancelledAt || "") || p.created,
+          text: "Cancelled · " + p.title,
+        })),
       ...(hive?.requests || []).map((r) => ({
         p: posts.find((p) => p.id === r.post_id),
         time: Date.parse(r.updated_at || r.created_at),
@@ -1417,7 +1691,11 @@
             ? "Your request"
             : name(r.requester_id) + "’s request") +
           " · " +
-          r.status,
+          (r.rating
+            ? "rated " + r.rating + "/5"
+            : r.completed_at
+              ? "completed"
+              : r.status),
       })),
       ...Array.from(
         new Map(
@@ -1513,17 +1791,7 @@
     page === "Events"
       ? posts
           .filter(
-            (p) =>
-              p.kind === "Events" &&
-              (eventView === "Upcoming"
-                ? p.start > clock && p.info?.status !== "Cancelled"
-                : eventView === "Live now"
-                  ? p.start <= clock &&
-                    finishTime(p) > clock &&
-                    p.info?.status !== "Cancelled"
-                  : eventView === "Cancelled"
-                    ? p.info?.status === "Cancelled"
-                    : finishTime(p) <= clock && p.info?.status !== "Cancelled"),
+            (p) => p.kind === "Events" && eventStatus(p, clock) === eventView,
           )
           .sort((a, b) =>
             eventView === "Past" ? b.start - a.start : a.start - b.start,
@@ -1542,13 +1810,17 @@
             ((!calendar || !month || localDate(p.start).startsWith(month)) &&
               (!day || localDate(p.start).startsWith(day)))) &&
           (page !== "Market" ||
-            (marketMode === "Sell"
-              ? p.owner === hive?.me
-              : marketMode === "Requests"
-                ? hive?.requests?.some((r) => r.post_id === p.id)
-                : p.owner !== hive?.me &&
-                  (marketMode === "Wanted") ===
-                    (p.info?.listingType === "Wanted"))) &&
+            ((!availableOnly ||
+              (p.info?.status || "Available") === "Available") &&
+              (listingFilter === "All" ||
+                (p.info?.listingType || "Selling") === listingFilter) &&
+              (marketMode === "Sell"
+                ? p.owner === hive?.me
+                : marketMode === "Requests"
+                  ? hive?.requests?.some((r) => r.post_id === p.id)
+                  : p.owner !== hive?.me &&
+                    (marketMode === "Wanted") ===
+                      (p.info?.listingType === "Wanted")))) &&
           (filter === "All" ||
             (filter === "Mine"
               ? p.owner === hive?.me ||
@@ -1744,6 +2016,7 @@
             {client}
             state={hive}
             {refresh}
+            openPost={detail}
           />
         {:else if page === "Hive"}
           <section class={["hero", { compact: returning }]}>
@@ -1759,41 +2032,49 @@
             </div>
             <img src="/bee-animated.svg" alt="" />
           </section>
-          {#if hive.admin || alerts.some(isUnread) || unread.length}
-            <div class="rail quick">
-              {#if hive.admin}<button class="soft" onclick={() => go("Admin")}>
-                  <Settings />Campus admin
-                </button>{/if}
-              {#if unread.length}<button
-                  class="soft"
-                  onclick={() => go("Inbox")}
-                >
-                  <MessageCircle />{unread.length} unread
-                </button>{/if}
-              {#if alerts.some(isUnread)}<button
-                  class="soft"
-                  onclick={() => {
-                    alertView = "All";
-                    show("alerts");
-                  }}
-                >
-                  <Bell />{alerts.filter(isUnread).length} new updates
-                </button>{/if}
+          {#if hive.admin}<div class="rail quick">
+              <button class="soft" onclick={() => go("Admin")}>
+                <Settings />Campus admin
+              </button>
             </div>{/if}
+          {#if today.length}
+            <section class="agenda">
+              <h2>Today on campus</h2>
+              {#each today.slice(0, 3) as item}
+                <button onclick={() => detail(item)}>
+                  <b>{item.start <= clock ? "Live now" : short(item.start)}</b>
+                  <span>
+                    {item.title}<small>
+                      {item.place}{has(hive, item, "going") ? " · Going" : ""}
+                    </small>
+                  </span><ArrowRight />
+                </button>
+              {/each}
+            </section>
+          {/if}
           <div class="row heading">
             <h2>Upcoming events<span class="spark">✳</span></h2>
-            <button class="link" onclick={() => go("Events")}>
+            <button
+              class="link"
+              onclick={() => {
+                eventView = "Upcoming";
+                calendar = false;
+                go("Events");
+              }}
+            >
               View all <ArrowRight />
             </button>
           </div>
           <div class="grid">
-            {#each events.slice(0, 3) as post (post.id)}<Card
+            {#each events
+              .filter((p) => !today.slice(0, 3).includes(p))
+              .slice(0, 3) as post (post.id)}<Card
                 state={hive}
                 {post}
                 {toggle}
                 open={detail}
               />{:else}<button onclick={() => compose("Events")}>
-                Add the first event
+                Add an event
               </button>{/each}
           </div>
           <section class="columns">
@@ -1885,7 +2166,17 @@
               </div>
               <div class={["clubbody", { prospect: !joined(c) }]}>
                 <aside>
-                  <h3>About the club</h3>
+                  <h2>About the club</h2>
+                  {#if c.info?.meeting && Date.parse(c.info.meeting) > clock}<p
+                      class="meeting"
+                    >
+                      <CalendarDays /> Next meeting · {new Date(
+                        c.info.meeting,
+                      ).toLocaleString("en-IN", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </p>{/if}
                   <p>{c.body}</p>
                   <h3>Leadership</h3>
                   <button class="thread" onclick={() => profile(c.owner)}>
@@ -1929,12 +2220,32 @@
                       </form>{/if}
                     {#each messages
                       .filter((m) => m.club === c.id && m.announcement)
-                      .reverse() as m}
+                      .reverse()
+                      .sort((a, b) => Number(b.id === c.spotlight) - Number(a.id === c.spotlight)) as m}
                       <article class="announce">
                         <small>
                           {name(m.sender)} · {new Date(m.time).toLocaleString()}
                         </small>
+                        {#if m.id === c.spotlight}<strong class="pin-label">
+                            <Pin size={14} />Pinned
+                          </strong>{/if}
                         <h3>{m.announcement}</h3>
+                        {#if leads(c)}<button
+                            class="soft"
+                            disabled={busy}
+                            onclick={() =>
+                              run(() =>
+                                community(
+                                  c,
+                                  "spotlight",
+                                  c.spotlight === m.id ? null : m.id,
+                                ),
+                              )}
+                          >
+                            {c.spotlight === m.id
+                              ? "Unpin announcement"
+                              : "Pin announcement"}
+                          </button>{/if}
                         <p>{m.body}</p>
                         <button
                           onclick={() => {
@@ -1971,7 +2282,14 @@
                 <h1>{person.name}</h1>
                 {#if person.username}<strong>@{person.username}</strong>{/if}
                 <small>
-                  {person.official ? "Official account" : "Student"}
+                  {#if person.alumni_year}<span class="credential alumni">
+                      <GraduationCap size={15} />Alumni · Class of {person.alumni_year}
+                    </span>
+                  {:else if person.official}Official account
+                  {:else if person.student_verified}<span class="credential">
+                      <Shield size={14} />Verified student
+                    </span>
+                  {:else}Student{/if}
                 </small>
                 <p>{person.details?.course || ""}</p>
               </div>
@@ -1991,10 +2309,16 @@
                 : undefined}
             />
             {#if person.id === hive.me && !previewProfile && !person.details?.semester}
-              <p class="term-prompt">
+              <button class="term-prompt" onclick={() => show("editProfile")}>
                 <GraduationCap size={18} />Add your year and semester in Edit
                 profile to enable automatic term updates.
-              </p>
+              </button>
+            {/if}
+            {#if person.id === hive.me && !previewProfile && profileProgress() < 100}
+              <button class="progress-line" onclick={() => show("editProfile")}>
+                <span>Profile completion · {profileProgress()}%</span>
+                <progress max="100" value={profileProgress()}></progress>
+              </button>
             {/if}
             <div class="profile-actions">
               {#if person.id === hive.me && previewProfile}
@@ -2046,10 +2370,19 @@
                   {tab}
                 </button>{/each}
             </div>
-            {#each posts.filter( (p) => (activeTab === "Clubs" ? p.kind === "Clubs" && (p.owner === profileId || hive?.marks.some((m) => m.post === p.id && m.kind === "join" && m.uid === profileId)) : activeTab === "My events" ? p.start > clock && (has(hive, p, "going") || p.owner === profileId) : p.owner === profileId && (activeTab === "Listings" ? p.kind === "Market" : ["Hive", "Events"].includes(p.kind))) ) as p}
+            {#each profilePosts(profileId, activeTab) as p}
               <button class="thread" onclick={() => detail(p)}>
                 <img src={p.image || "/" + p.pic + ".webp"} alt="" /><span>
-                  {p.title}<small>{p.tag}</small>
+                  {p.title}
+                  {#if p.kind === "Events"}<small
+                      class={{
+                        cancelled: eventStatus(p, clock) === "Cancelled",
+                      }}
+                    >
+                      {eventStatus(p, clock)} · {campusDate(p.start)} · {short(
+                        p.start,
+                      )}
+                    </small>{:else}<small>{p.tag}</small>{/if}
                 </span><ArrowRight />
               </button>{:else}<p>
                 No {activeTab.toLowerCase()} to show.
@@ -2079,10 +2412,11 @@
               </div>{/if}
           </section>
         {:else if page === "Inbox"}
+          <h1 class="sr-only">Messages</h1>
           <section class={["chat", { opened: !!(peer || room) }]}>
             <div class={["threads", { dense: prefs.compact }]}>
               <div class="row">
-                <h2>Messages</h2>
+                <strong class="inbox-title">Messages</strong>
                 <button class="soft" onclick={() => (directory = !directory)}>
                   {directory ? "Recent" : "New message"}
                 </button>
@@ -2103,7 +2437,7 @@
               >
                 <Plus />New group
               </button>
-              {#if !directory}<h3>Groups & clubs</h3>
+              {#if !directory}<h2>Groups & clubs</h2>
                 {#each rooms
                   .filter((p) => (p.owner === hive?.me || has(hive, p, "join")) && p.title
                         .toLowerCase()
@@ -2126,7 +2460,7 @@
                 {:else}<button onclick={() => go("Clubs")}>
                     Explore clubs →
                   </button>{/each}{/if}
-              <h3>{directory ? "Classmates" : "Recent chats"}</h3>
+              <h2>{directory ? "Classmates" : "Recent chats"}</h2>
               {#each contacts as u}
                 {const m = $derived(last(u.id))}
                 <button
@@ -2177,7 +2511,9 @@
                             : club.privateGroup
                               ? "Private group"
                               : "Club room"
-                          : hive.hive}
+                          : typingPeer && typingPeer === peer
+                            ? "Typing…"
+                            : hive.hive}
                       </small>
                     </span>
                   </button>
@@ -2214,6 +2550,7 @@
                         onclick={() => {
                           closeTools();
                           searching = true;
+                          run(searchHistory);
                           tick().then(() =>
                             document.getElementById("findchat")?.focus(),
                           );
@@ -2225,6 +2562,7 @@
                         onclick={() => {
                           closeTools();
                           mediaOnly = !mediaOnly;
+                          if (mediaOnly) run(searchHistory);
                         }}
                       >
                         <ImageIcon />{mediaOnly
@@ -2318,15 +2656,27 @@
                     )}
                     {#if visibleMessages.length > messageLimit}<button
                         class="soft"
-                        onclick={() => {
-                          const prev = historyBox?.scrollHeight || 0;
-                          messageLimit += 60;
-                          tick().then(() => {
+                        disabled={busy}
+                        onclick={() =>
+                          run(async () => {
+                            const prev = historyBox?.scrollHeight || 0;
+                            const active = peer || room;
+                            if (!hive?.demo && historyDepth === messageLimit) {
+                              historyDepth += 60;
+                              try {
+                                await refresh();
+                              } catch (e) {
+                                historyDepth -= 60;
+                                throw e;
+                              }
+                            }
+                            if (active !== (peer || room)) return;
+                            messageLimit += 60;
+                            await tick();
                             if (historyBox)
                               historyBox.scrollTop =
                                 historyBox.scrollHeight - prev;
-                          });
-                        }}
+                          })}
                       >
                         Earlier messages
                       </button>{/if}
@@ -2337,10 +2687,25 @@
                       {#if !i || new Date(m.time).toDateString() !== new Date(visiblePage[i - 1].time).toDateString()}<small
                           class="stamp"
                         >
-                          {new Date(m.time).toLocaleDateString()}
+                          {campusDate(m.time)}
                         </small>{/if}
-                      <div class={["bubble", { mine: m.sender === hive.me }]}>
-                        {#if room}<button onclick={() => profile(m.sender)}>
+                      {const continued = $derived(
+                        i > 0 &&
+                          visiblePage[i - 1].sender === m.sender &&
+                          m.time - visiblePage[i - 1].time < 180000 &&
+                          campusDate(visiblePage[i - 1].time) ===
+                            campusDate(m.time) &&
+                          !m.announcement,
+                      )}
+                      <div
+                        class={[
+                          "bubble",
+                          { mine: m.sender === hive.me, continued },
+                        ]}
+                      >
+                        {#if room && !continued}<button
+                            onclick={() => profile(m.sender)}
+                          >
                             {name(m.sender)}
                           </button>{/if}
                         {#if m.announcement}<h3>{m.announcement}</h3>{/if}
@@ -2353,12 +2718,14 @@
                             alt="Attachment"
                           />{/if}{m.body}
                         <small>
-                          {short(m.time)}
-                          {m.sender === hive.me
-                            ? m.seen
-                              ? "Read"
-                              : "Sent"
-                            : ""}
+                          <time datetime={new Date(m.time).toISOString()}>
+                            {short(m.time)}
+                          </time>
+                          {#if m.sender === hive.me}<span
+                              class={["delivery", { seen: m.seen }]}
+                            >
+                              {m.seen ? "Read" : "Sent"}
+                            </span>{/if}
                           <button
                             {@attach hint}
                             data-hint="Reply to this message"
@@ -2449,10 +2816,11 @@
                         />
                       </label>{/if}
                     <textarea
-                      rows="2"
+                      rows="1"
                       aria-label="Message"
                       placeholder="Write a message…"
                       bind:value={draft}
+                      oninput={signalTyping}
                       maxlength="1400"
                       onkeydown={(e) => {
                         if (
@@ -2477,7 +2845,7 @@
             </div>
           </section>
         {:else}
-          <div class="row heading">
+          <div class={["row heading", { catalog: page === "Market" }]}>
             <h1>{labels[page]}</h1>
             {#if section in actions}<button
                 class="primary"
@@ -2486,7 +2854,7 @@
                 <Plus />{actions[section as Section]}
               </button>{/if}
           </div>
-          <div class="filters">
+          <div class={["filters", { shop: page === "Market" }]}>
             <input
               bind:value={query}
               placeholder="Search {labels[page]}"
@@ -2508,6 +2876,42 @@
                 >
                   {tab}
                 </button>{/each}
+              {#if marketMode === "Buy" || marketMode === "Sell"}
+                <details class="market-options">
+                  <summary>
+                    Filters{listingFilter !== "All" || availableOnly
+                      ? " •"
+                      : ""}
+                  </summary>
+                  <div>
+                    <label>
+                      Listing type<select bind:value={listingFilter}>
+                        {#each [...new Set( ["All", ...list.map((p) => p.info?.listingType || "Selling")] )] as option}
+                          {#if option !== "Wanted" || marketMode === "Sell"}<option>
+                              {option}
+                            </option>{/if}
+                        {/each}
+                      </select>
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        bind:checked={availableOnly}
+                      />Available only
+                    </label>
+                    <button
+                      onclick={() => {
+                        listingFilter = "All";
+                        availableOnly = false;
+                        filter = "All";
+                        query = "";
+                        marketSort = "Newest";
+                      }}
+                    >
+                      Reset filters
+                    </button>
+                  </div>
+                </details>{/if}
               <label>
                 Sort <select
                   aria-label="Sort marketplace"
@@ -2519,9 +2923,11 @@
                 </select>
               </label>
             </div>{/if}
-          {#if page === "Market"}<p class="market-caption">
+          {#if page === "Market"}<p
+              class={["market-caption", { buying: marketMode === "Buy" }]}
+            >
               {marketMode === "Buy"
-                ? "Find textbooks, rentals, services and help from students around your campus."
+                ? "Browse your campus marketplace."
                 : marketMode === "Wanted"
                   ? "Help students find what they need."
                   : marketMode === "Requests"
@@ -2541,7 +2947,9 @@
                         ? "Sent"
                         : "Received from " + name(r.requester_id)}
                     </small>{item.title}
-                  </span><strong>{r.status}</strong><ArrowRight />
+                  </span><strong>
+                    {r.completed_at ? "completed" : r.status}
+                  </strong><ArrowRight />
                 </button>{/if}
             {/each}{/if}
           {#if page === "Events"}<div class="rail">
@@ -2619,6 +3027,7 @@
           {#if page === "Clubs"}<h2 class="group-label">Discover clubs</h2>{/if}
           <div class="grid">
             {#each filtered.filter((p) => (page !== "Clubs" || !joined(p)) && (page !== "Market" || marketMode !== "Requests")) as post (post.id)}<Card
+                topLevel={page !== "Clubs"}
                 state={hive}
                 {post}
                 {toggle}
@@ -2629,6 +3038,8 @@
                     ? ""
                     : "No requests yet."
                   : query ||
+                      (page === "Market" &&
+                        (availableOnly || listingFilter !== "All")) ||
                       filter !== "All" ||
                       day ||
                       (calendar && page === "Events")
@@ -2639,10 +3050,12 @@
                         ? "No other clubs to discover yet."
                         : "Be the first to share something here."}
               </p>
-              {#if query || filter !== "All" || day || calendar}<button
+              {#if query || filter !== "All" || day || calendar || (page === "Market" && (listingFilter !== "All" || availableOnly))}<button
                   class="soft"
                   onclick={() => {
                     query = "";
+                    availableOnly = false;
+                    listingFilter = "All";
                     filter = "All";
                     calendar = false;
                     day = "";
@@ -2890,7 +3303,12 @@
   {:else}
     {#if mode === "detail" && current && (current.kind !== "Hive" || current.image)}
       <div class="sheet-cover">
-        <img alt="" src={current.image || "/" + current.pic + ".webp"} />
+        <img
+          alt=""
+          src={galleryImages[galleryIndex] ||
+            current.image ||
+            "/" + current.pic + ".webp"}
+        />
         <span>{current.privateGroup ? "Private group" : current.tag}</span>
         {#if current.start}<strong>
             {new Date(current.start).toLocaleDateString("en-IN", {
@@ -2989,7 +3407,7 @@
                 alt="Preview"
               />{:else}{@render avatar(me.id)}{/if}
             <span class="photo-change">
-              <Camera />{photoPreview || me.avatar
+              <Camera />{photoPreview || me.avatar || me.photo
                 ? "Change photo"
                 : "Add profile picture"}<input
                 aria-label="Profile photo"
@@ -3028,8 +3446,10 @@
             />
           </label>
           <small>
-            Your year and semester advance on May 31. Only your semester
-            advances on December 1. Updates stop at Year 4, Semester 8.
+            Department, year and semester are visible to your college. Your roll
+            number stays private. Your year and semester advance on May 31. Only
+            your semester advances on December 1. Updates stop at Year 4,
+            Semester 8.
           </small>
           <div class="term-fields">
             <StudyTerm
@@ -3257,6 +3677,7 @@
             onchange={(e) => choosePhoto(e.currentTarget)}
           />
         </label>
+        {#if kind === "Market"}<ProductPhotos images={editing?.gallery} />{/if}
         <label>
           Title<input
             required
@@ -3323,6 +3744,14 @@
             </select>
           </label>
         {:else if kind === "Clubs"}<label>
+            Next meeting (optional)<input
+              type="datetime-local"
+              name="meeting"
+              value={editing?.info?.meeting
+                ? localDate(Date.parse(editing.info.meeting))
+                : ""}
+            />
+          </label><label>
             Recruitment<select
               name="access"
               value={editing?.info?.access || "Open"}
@@ -3447,7 +3876,7 @@
                       timeStyle: "short",
                     })}
                   </strong><small>
-                    {p.info?.status || "Scheduled"}{p.info?.end
+                    {eventStatus(p, clock)}{p.info?.end
                       ? " · Ends " +
                         new Date(p.info.end).toLocaleString("en-IN", {
                           dateStyle: "medium",
@@ -3461,7 +3890,28 @@
           </div>{/if}
         <p class="body">{p.body}</p>
 
-        {#if p.kind === "Market"}<div class="market-detail">
+        {#if p.kind === "Market"}
+          {#if galleryImages.length > 1}
+            <div class="gallery">
+              {#each galleryImages as url, i}<button
+                  aria-label={"Show photo " + (i + 1)}
+                  aria-pressed={i === galleryIndex}
+                  onclick={() => {
+                    galleryIndex = i;
+                    dialog.scrollTop = 0;
+                  }}
+                >
+                  <img src={url} alt="" />
+                </button>{/each}
+            </div>
+          {/if}
+          <div class="market-detail">
+            {#if sellerStats}<p class="seller-score">
+                ★ {sellerStats.average.toFixed(1)} · {sellerStats.total} seller {sellerStats.total ===
+                1
+                  ? "rating"
+                  : "ratings"}
+              </p>{/if}
             <span class="tag">
               {p.info?.listingType || "Selling"} · {p.tag}
             </span>
@@ -3500,8 +3950,35 @@
             {#each (hive?.requests || []).filter((r) => r.post_id === p.id) as r}<div
                 class="market-request"
               >
-                {p.owner === hive?.me ? name(r.requester_id) : "Your request"} · {r.status}
+                {p.owner === hive?.me ? name(r.requester_id) : "Your request"} · {r.completed_at
+                  ? "completed"
+                  : r.status}
                 <p>{r.note}</p>
+                {#if r.completed_at}
+                  <strong>Exchange complete</strong>
+                  {#if r.rating}<small>Feedback · {r.rating}/5 ★</small>
+                  {:else if r.requester_id === hive.me}
+                    <p>Rate your exchange with {name(p.owner)}</p>
+                    <div class="ratings">
+                      {#each [1, 2, 3, 4, 5] as n}<button
+                          disabled={busy}
+                          aria-label={"Rate " + n + " out of 5"}
+                          onclick={() =>
+                            run(() => community(p, "rate", r.id, n))}
+                        >
+                          {n} ★
+                        </button>{/each}
+                    </div>
+                  {/if}
+                {:else if r.status === "accepted" && p.owner === hive.me}
+                  <button
+                    class="primary"
+                    disabled={busy}
+                    onclick={() => run(() => community(p, "complete", r.id))}
+                  >
+                    Complete exchange
+                  </button>
+                {/if}
                 {#if p.owner === hive.me}<button
                     class="soft"
                     onclick={() => chat(r.requester_id)}
@@ -3653,6 +4130,15 @@
                 >
                   <Shield />{m.role === "leader" ? "Demote" : "Make admin"}
                 </button>{/if}
+              {#if p.owner === hive.me && m.role === "leader"}
+                <button
+                  class="soft"
+                  disabled={busy}
+                  onclick={() => run(() => community(p, "handover", m.uid))}
+                >
+                  Transfer ownership
+                </button>
+              {/if}
               {#if leads(p) && m.uid !== hive.me && (p.owner === hive.me || m.role !== "leader")}<button
                   class="danger"
                   onclick={() => {
