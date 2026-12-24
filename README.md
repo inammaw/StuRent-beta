@@ -39,9 +39,9 @@ select code, expires_at from token cross join issued;
 
 ## Media
 
-Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
+Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without B2 credentials, profile and post images use the private Supabase campus-images bucket created by the campus_images migration. Chat attachments require B2. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
 
-Marketplace listings support product photos when B2 is configured. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
+Marketplace listings support product photos. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
 
 ## Campus operations
 

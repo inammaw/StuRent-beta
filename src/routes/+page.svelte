@@ -226,9 +226,44 @@
     );
     form.reset();
   }
-  function choosePhoto(input: HTMLInputElement) {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    photoPreview = input.files?.[0] ? URL.createObjectURL(input.files[0]) : "";
+  function choosePhoto(input: HTMLInputElement, profile = false) {
+    const file = input.files?.[0];
+    const old = profile ? photoPreview : uploadPreview;
+    if (old) URL.revokeObjectURL(old);
+    const invalid =
+      file &&
+      (!["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+        file.size > 8 * 1024 * 1024);
+    input.setCustomValidity(
+      invalid ? "Choose a JPEG, PNG or WebP image up to 8 MB." : "",
+    );
+    if (invalid) input.reportValidity();
+    const src = file && !invalid ? URL.createObjectURL(file) : "";
+    if (profile) photoPreview = src;
+    else uploadPreview = src;
+  }
+  // Leave room for form fields below the serverless request limit.
+  async function fitUpload(data: FormData) {
+    const file = data.get("image");
+    if (!(file instanceof File) || file.size <= 4 * 1024 * 1024) return;
+    const bitmap = await createImageBitmap(file).catch(() => null);
+    if (!bitmap)
+      throw Error("This image cannot be opened. Please choose another.");
+    const canvas = document.createElement("canvas");
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    context?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob =
+      context &&
+      (await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/webp", 0.88),
+      ));
+    if (!blob || blob.size > 4 * 1024 * 1024)
+      throw Error("Choose a smaller photo and try again.");
+    data.set("image", blob, "photo.webp");
   }
   function closeTools() {
     if (menu) menu.open = false;
@@ -539,6 +574,7 @@
       if (img instanceof File && img.size) me.avatar = await preview(img);
       persist();
     } else {
+      await fitUpload(data);
       await api("profile", data);
       await refresh();
     }
@@ -1040,6 +1076,7 @@
   }
   async function publish(form: HTMLFormElement) {
     const body = new FormData(form);
+    await fitUpload(body);
     const photo = body.get("image");
     const demoImage =
       hive?.demo && photo instanceof File && photo.size
@@ -1062,7 +1099,8 @@
       throw Error("Complete the required fields.");
     if (editing) {
       body.set("edit", editing.id);
-      if (Number(val("pic")) !== editing.pic) body.set("coverChanged", "1");
+      if (body.has("pic") && Number(val("pic")) !== editing.pic)
+        body.set("coverChanged", "1");
     }
     if (val("end")) {
       if (Date.parse(val("end")) <= start) {
@@ -2765,15 +2803,17 @@
                 src={photoPreview}
                 alt="Preview"
               />{:else}{@render avatar(me.id)}{/if}
-            {#if hive?.media || hive?.demo}<span>
-                <Camera />Change photo<input
-                  aria-label="Profile photo"
-                  name="image"
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onchange={(e) => choosePhoto(e.currentTarget)}
-                />
-              </span>{:else}{me.name}{/if}
+            <span class="photo-change">
+              <Camera />{photoPreview || me.avatar
+                ? "Change photo"
+                : "Add profile picture"}<input
+                aria-label="Profile photo"
+                name="image"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onchange={(e) => choosePhoto(e.currentTarget, true)}
+              />
+            </span>
           </span>
         </label><label>
           Display name<input
@@ -2946,6 +2986,34 @@
           run(() => publish(e.currentTarget as HTMLFormElement)),
         )}
       >
+        <label class="image-pick">
+          {#if uploadPreview || editing?.image}
+            <img src={uploadPreview || editing?.image} alt="Preview" />
+          {:else}<span class="pic-icon"><ImageIcon /></span>{/if}
+          <span>
+            <strong>
+              {kind === "Events"
+                ? "Event poster"
+                : kind === "Clubs"
+                  ? "Club image"
+                  : kind === "Market"
+                    ? "Product photo"
+                    : "Post image"}
+            </strong>
+            <small>JPEG, PNG or WebP · Up to 8 MB</small>
+          </span>
+          <span class="pick-action">
+            <Camera size={17} />{uploadPreview || editing?.image
+              ? "Change"
+              : "Add"}
+          </span>
+          <input
+            type="file"
+            name="image"
+            accept="image/png,image/webp,image/jpeg"
+            onchange={(e) => choosePhoto(e.currentTarget)}
+          />
+        </label>
         <label>
           Title<input
             required
@@ -3061,7 +3129,11 @@
             />
           </label>
           <label>
-            Cover<select name="pic" value={String(editing?.pic ?? 9)}>
+            Default cover (used without a photo)<select
+              name="pic"
+              disabled={!!uploadPreview}
+              value={String(editing?.pic ?? 9)}
+            >
               <option value="9">Workshop</option><option value="0">
                 Music
               </option><option value="4">Football</option><option value="1">
@@ -3070,22 +3142,6 @@
                 Photography
               </option>
             </select>
-          </label>{/if}
-        {#if hive?.media || hive?.demo}<label>
-            {kind === "Market" ? "Product photo" : "Photo or poster"} (under 8 MB)<input
-              type="file"
-              name="image"
-              accept="image/png,image/webp,image/jpeg"
-              onchange={(e) => {
-                if (uploadPreview) URL.revokeObjectURL(uploadPreview);
-                const file = e.currentTarget.files?.[0];
-                uploadPreview = file ? URL.createObjectURL(file) : "";
-              }}
-            />{#if uploadPreview}<img
-                class="previewpic"
-                src={uploadPreview}
-                alt="Selected upload"
-              />{/if}
           </label>{/if}
         <label>
           Description<textarea required maxlength="1800" name="body"

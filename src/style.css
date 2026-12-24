@@ -2084,3 +2084,78 @@ dialog::backdrop {
     animation: none;
   }
 }
+label.image-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: #fff9e6;
+  border: 1.5px dashed #cfaa49;
+  border-radius: 18px;
+  cursor: pointer;
+}
+.image-pick input,
+.edit-face .photo-change input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.image-pick:hover,
+.image-pick:focus-within {
+  background: #fff2c0;
+  outline: 2px solid #a46a12;
+}
+.image-pick small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-top: 3px;
+}
+.image-pick img,
+.pic-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 64px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: white;
+  border-radius: 12px;
+}
+.pick-action {
+  margin-left: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  padding: 8px 12px;
+  background: #ffe47a;
+  border-radius: 22px;
+}
+@media (max-width: 480px) {
+  label.image-pick {
+    gap: 8px;
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+  .image-pick img,
+  .pic-icon {
+    width: 48px;
+    height: 52px;
+  }
+  .image-pick span:has(strong) {
+    flex: 1;
+    min-width: 90px;
+  }
+  .pick-action {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .pick-action svg {
+    display: none;
+  }
+}

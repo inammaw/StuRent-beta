@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { createClient } from "@supabase/supabase-js";
 import { url, key, sections, type Section } from "../../../lib/project";
 import {
+  signCovers,
   enabled,
   readImage,
   removeImage,
@@ -164,6 +165,10 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ...marks,
     ])
       check(result.error);
+    const covers = await signCovers(db, [
+      ...(people.data || []).map((p) => p.avatar_path),
+      ...(posts.data || []).map((p) => p.image_path),
+    ]);
     return c.json({
       privateFields: hidden.data?.fields || {},
       admin: profile.data.campus_admin,
@@ -178,6 +183,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           avatar: await readImage(
             p.avatar_path,
             college_id + "/" + p.id + "/avatars",
+            covers,
           ),
         })),
       ),
@@ -203,7 +209,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           start: Date.parse(p.starts_at) || 0,
           created: Date.parse(p.created_at),
           pic: Number(p.image_path) || 0,
-          image: await readImage(p.image_path, college_id + "/" + p.author_id),
+          image: await readImage(
+            p.image_path,
+            college_id + "/" + p.author_id,
+            covers,
+          ),
         })),
       ),
       messages: await Promise.all(
@@ -254,7 +264,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     }
     const avatar_path =
       b.image instanceof File && b.image.size
-        ? await upload(b.image, folder + "/avatars")
+        ? await upload(db, b.image, folder + "/avatars")
         : undefined;
     check(
       (
@@ -301,7 +311,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     };
     const image_path =
       b.image instanceof File && b.image.size
-        ? await upload(b.image, folder)
+        ? await upload(db, b.image, folder)
         : String(
             [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
           );
@@ -323,7 +333,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           .single()
       : await db.from("posts").insert({ ...row, image_path });
     if (result.error) {
-      await removeImage(image_path, folder);
+      await removeImage(db, image_path, folder);
       check(result.error);
     }
   } else if (action === "mark") {
@@ -353,7 +363,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       .select("image_path")
       .single();
     check(result.error);
-    await removeImage(result.data?.image_path, folder);
+    await removeImage(db, result.data?.image_path, folder);
   } else if (action === "message") {
     check(
       (
@@ -363,7 +373,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           reply: b.reply || null,
           attachment:
             b.image instanceof File && b.image.size
-              ? await upload(b.image, folder + "/chat")
+              ? await upload(db, b.image, folder + "/chat")
               : null,
           college_id,
           recipient_id: b.peer || null,
