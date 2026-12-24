@@ -20,6 +20,8 @@ export type Person = {
   details?: Record<string, string>;
 };
 export type Post = {
+  privateGroup?: boolean;
+  locked?: boolean;
   info?: Record<string, string>;
   id: string;
   owner: string;
@@ -63,7 +65,16 @@ export type Activity = {
   created_at: string;
 };
 export type State = {
-  requests?: {id:string;post_id:string;requester_id:string;note:string;status:string;created_at:string}[];
+  admin?: boolean;
+  requests?: {
+    id: string;
+    post_id: string;
+    requester_id: string;
+    note: string;
+    status: string;
+    updated_at?: string;
+    created_at: string;
+  }[];
   privateFields?: Record<string, string>;
   activity?: Activity[];
   more?: boolean;

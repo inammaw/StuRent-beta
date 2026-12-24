@@ -24,6 +24,13 @@
   let liked = $derived(
     marks.some((m) => m.uid === state.me && m.kind === "like"),
   );
+  let member = $derived(
+    post.owner === state.me ||
+      marks.some((m) => m.kind === "join" && m.uid === state.me),
+  );
+  let update = $derived(
+    state.messages.findLast((m) => m.club === post.id && m.announcement),
+  );
   let date = $derived(new Date(post.start));
   function reveal(element: HTMLElement) {
     const observer = new IntersectionObserver(([entry]) => {
@@ -37,7 +44,14 @@
   }
 </script>
 
-<article class={post.kind === "Hive" ? "feed" : post.kind === "Market" ? "card market-card" : "card"} {@attach reveal}>
+<article
+  class={post.kind === "Hive"
+    ? "feed"
+    : post.kind === "Market"
+      ? "card market-card"
+      : "card"}
+  {@attach reveal}
+>
   {#if post.kind === "Hive"}
     <div class="author">
       {#if author?.avatar}<img
@@ -89,9 +103,18 @@
         <h3>{post.title}</h3>
         {#if post.kind === "Market"}<strong>
             {post.info?.price ? "₹" + post.info.price : ""}
-            {post.info?.condition || ""} · {post.info?.status || "Available"}
-          </strong><small>{post.info?.listingType||"Selling"} · {author?.name||"Student"}</small><span class="market-action">{post.info?.listingType==="Wanted"?"Offer help":"View item & request"} →</span>{:else if post.kind === "Clubs"}<strong>
-            {post.info?.access || "Open"} recruitment
+            {post.info?.condition ? post.info.condition + " · " : ""}{post.info
+              ?.status || "Available"}
+          </strong><small>
+            {post.info?.listingType || "Selling"} · {author?.name || "Student"}
+          </small><span class="market-action">
+            {post.owner === state.me
+              ? "Manage listing"
+              : post.info?.listingType === "Wanted"
+                ? "Offer help"
+                : "View item & request"} →
+          </span>{:else if post.kind === "Clubs"}<strong>
+            {member ? "Joined" : (post.info?.access || "Open") + " recruitment"}
           </strong>{:else if post.info?.status === "Cancelled"}<strong>
             Cancelled
           </strong>{/if}
@@ -106,6 +129,9 @@
             ></i>{/if}
           {#if post.kind !== "Market"}<MapPin />{/if}{post.place}
         </div>
+        {#if post.kind === "Clubs" && member && update}<small class="latest">
+            Latest · {update.announcement}
+          </small>{/if}
       </div>
     </button>
   {/if}

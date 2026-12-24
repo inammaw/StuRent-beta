@@ -19,7 +19,16 @@ export function sample(): State {
       kind,
       title,
       tag,
-      place,
+      place: kind === "Market" ? "Library" : place,
+      info:
+        kind === "Market"
+          ? {
+              listingType: tag === "Books" ? "Selling" : "Wanted",
+              status: "Available",
+              price: tag === "Books" ? "250" : "",
+              condition: tag === "Books" ? "Good" : "",
+            }
+          : undefined,
       pic,
       body,
       start: days ? +date : 0,

@@ -10,7 +10,7 @@ Use Node 24.5+ and npm. Copy .env.example to .env and set ORIGIN to the exact br
     npm run build
     npm start
 
-Open http://localhost:3000. For development use npm run dev. The first visit opens sample data when DEMO=1. Open the profile menu to sign in. Demo edits stay in the current browser tab. Set DEMO=0 for a student rollout. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
+Open http://localhost:3000. For development use npm run dev. The public site always requires sign-in. Only the loopback test runner uses synthetic data. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
 
 ## Enable student access
 
@@ -41,7 +41,7 @@ select code, expires_at from token cross join issued;
 
 Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without configuration, students can still post text. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
 
-Marketplace listings support product photos when B2 is configured. In demo mode, selected images are stored only in the browser session. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
+Marketplace listings support product photos when B2 is configured. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
 
 ## Campus operations
 
@@ -67,3 +67,16 @@ DM Sans and Lucide license files accompany the bundled assets. The bee is origin
 - 7 1494790108377-be9c29b29330
 - 8 1516035069371-29a1b244cc32
 - 9 1519389950473-47ba0277781c
+
+## Campus administration
+
+A database operator can reserve the initial role for a specific verified email in each campus. Run privately with the correct address and campus ID.
+
+    insert into campus_private.admin_invites(address,campus)
+    values (lower('administrator@example.edu'), 'COLLEGE_UUID');
+
+The signed-in account claims its reservation once via claim_admin(). Campus admin appears in My Hive and Account. The dashboard provides one-use student invitations, publisher verification, report resolution, reversible content hiding and an audit trail. A verified publisher can pin an announcement but has no campus administrator privileges. Private rooms and direct messages are outside the campus content dashboard.
+
+Use Messages → New group, then Conversation options → Manage room to add students. Room creators control admin appointments. Room admins can moderate messages, approve join requests, remove regular members, and switch posting to admins only. Club leaders have the same chat controls.
+
+The public build ignores the old DEMO variable. Production requires working Supabase Auth email delivery. Test the confirmation and redirect before inviting students. Never set STURENT_TEST_FIXTURES in a deployment.

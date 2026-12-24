@@ -89,7 +89,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   }
   const profile = await db
     .from("profiles")
-    .select("college_id,seen_at")
+    .select("college_id,seen_at,campus_admin")
     .eq("id", uid)
     .maybeSingle();
   check(profile.error);
@@ -124,7 +124,12 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           .order("created_at", { ascending: false })
           .order("id")
           .range(offset, offset + 199),
-        db.from("market_requests").select("*").order("created_at", {ascending:false}).range(offset,offset+199),
+        db
+          .from("market_requests")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(offset, offset + 199),
         ...Object.values(tables).map((t) =>
           db
             .from(t)
@@ -134,7 +139,15 @@ api.on(["GET", "POST"], "/:action", async (c) => {
             .range(offset, offset + 199),
         ),
       ]);
-    for (const result of [college, people, posts, messages, activity, requests, ...marks])
+    for (const result of [
+      college,
+      people,
+      posts,
+      messages,
+      activity,
+      requests,
+      ...marks,
+    ])
       check(result.error);
     const hidden = await db
       .from("private_details")
@@ -144,6 +157,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     check(hidden.error);
     return c.json({
       privateFields: hidden.data?.fields || {},
+      admin: profile.data.campus_admin,
       me: uid,
       hive: college.data?.name,
       demo: false,
@@ -166,6 +180,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       posts: await Promise.all(
         (posts.data || []).map(async (p) => ({
           id: p.id,
+          privateGroup: p.private_group,
+          locked: p.locked,
           owner: p.author_id,
           info: p.info,
           kind: Object.keys(sections).find(
