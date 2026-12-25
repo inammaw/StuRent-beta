@@ -3046,3 +3046,17 @@ label.image-pick {
 .college-picker small {
   display: block;
 }
+.install-help {
+  font-size: 14px;
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--tint, #fff4c7);
+  border-radius: 14px;
+}
+.install-help summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.install-help p {
+  margin: 8px 0 0;
+}

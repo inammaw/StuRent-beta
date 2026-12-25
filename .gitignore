@@ -15,3 +15,5 @@ shared/
 *.p8
 *.apk
 *.ipa
+!downloads/v*/CamBuzz.apk
+!downloads/v*/CamBuzz-unsigned.ipa

@@ -30,3 +30,7 @@ Use Supabase Auth → Email Templates. Set **Magic link or OTP** and **Confirm s
 Alternatively, on a trusted machine with SUPABASE_ACCESS_TOKEN in the environment, run `node scripts/configure-email-otp.mjs --apply` to replace both templates on project fflzxjtlrknrpyxndvfk with branded emails. Omit --apply for a read-only check. Do not commit this token. The script does not change SMTP, other templates or password recovery. Leave email confirmations enabled. Configuring OTP does not increase the email quota.
 
 Run `python tests/email_otp.py http://127.0.0.1:3000/` against a local build to test simulated OTP delivery and verification. Test actual delivery separately after configuring Supabase.
+
+## CamBuzz iPhone client
+
+For the native app, add the exact redirect `app.cambuzz.campus://auth/finish` under Supabase Authentication → URL Configuration → Redirect URLs. Keep the existing HTTPS root and recovery redirects. The identity provider still redirects to Supabase. Only the final PKCE handoff to the iPhone app uses the custom scheme. The client sends this request through an Apple system authentication session and returns the short-lived code to the original web view. Verify the full round trip on a signed build before enabling a campus pilot. Android and Safari keep the normal HTTPS redirect.

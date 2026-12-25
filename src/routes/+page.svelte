@@ -1231,6 +1231,9 @@
     history.replaceState(history.state, "", location.pathname);
   }
   let providerError = $state(false);
+  let showInstall = $state(false);
+  // The native iPhone client uses a system authentication session and a PKCE callback.
+  let iosClient = false;
   async function loadProviders() {
     try {
       const res = await fetch(url + "/auth/v1/settings", {
@@ -1252,7 +1255,7 @@
     const { error } = await client.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: location.origin + "/",
+        redirectTo: iosClient ? "app.cambuzz.campus://auth/finish" : location.origin + "/",
         scopes: provider === "azure" ? "email" : undefined,
       },
     });
@@ -1374,6 +1377,9 @@
     await connect();
   }
   onMount(() => {
+    iosClient = navigator.userAgent.includes("CamBuzzIOS/");
+    showInstall = !iosClient && /iPhone|iPad|iPod/.test(navigator.userAgent)
+      && !matchMedia("(display-mode: standalone)").matches;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       reduced = motion.matches;
@@ -1418,7 +1424,7 @@
     window.addEventListener("offline", update);
     run(async () => {
       const { createClient } = await import("@supabase/supabase-js");
-      client = createClient(url, key);
+      client = createClient(url, key, iosClient ? { auth: { flowType: "pkce" } } : {});
       const {
         data: { session },
         error: sessionError,
@@ -2311,6 +2317,12 @@
         <button class="college-link" onclick={() => collegeRequest?.open()}>
           <GraduationCap />Request a college
         </button>
+        {#if showInstall}
+          <details class="install-help">
+            <summary>Add CamBuzz to your Home Screen</summary>
+            <p>In Safari, tap Share, then Add to Home Screen. Keep Open as Web App on if shown, then tap Add. Open the CamBuzz icon and sign in.</p>
+          </details>
+        {/if}
       </div>
       <div class="welcome-art"><img src="/bee-animated.svg" alt="" /></div>
     </section>

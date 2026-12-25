@@ -1,113 +1,78 @@
-# CamBuzz
+<div align="center">
+  <img src="static/bee-animated.svg" alt="The CamBuzz bee in flight" width="315">
+  <h1>CamBuzz</h1>
+  <p><strong>Find your campus hive.</strong></p>
+  <p>Catch the next match. Start a club. Give last semester’s books a second life.</p>
+  <p>
+    <a href="https://sturent-beta.vercel.app/"><strong>Open CamBuzz</strong></a> &nbsp; · &nbsp;
+    <a href="https://github.com/inammaw/StuRent-beta/releases/tag/v1.0.0">Mobile downloads</a> &nbsp; · &nbsp;
+    <a href="docs/DEVELOPMENT.md">The story so far</a> &nbsp; · &nbsp;
+    <a href="docs/DEVELOPMENT.md#next-releases">Roadmap</a>
+  </p>
+</div>
 
-A college feed, event calendar with RSVPs, club directory with member chats, student marketplace and direct messages. SvelteKit and Tailwind serve the web app. Hono runs in the same Node process. Supabase provides email authentication, PostgreSQL and Realtime. Sharp prepares images for a private Backblaze B2 bucket through its S3-compatible API.
+---
 
-## Run
+CamBuzz is a private community for each college. Students choose a campus, verify their email and submit their student ID for review. Once approved, they can find classmates by username, organise events and trade with people at their college.
 
-Use Node 24.5+ and npm. Copy .env.example to .env and set ORIGIN to the exact browser origin without a trailing slash. Run these commands from the project root.
+<p align="center">
+  <img src="docs/hive.jpg" width="31%" alt="Campus feed with Indie Night Live and student tools">
+  &nbsp;
+  <img src="docs/clubs.jpg" width="31%" alt="Club directory with the Shutter Club recruiting">
+  &nbsp;
+  <img src="docs/market.jpg" width="31%" alt="Student marketplace with a mathematics textbook">
+</p>
+<p align="center"><sub>My Hive &nbsp; · &nbsp; Clubs &nbsp; · &nbsp; Marketplace &nbsp; — &nbsp; Sample data from a fictional college</sub></p>
 
-    npm ci
-    npm run build
-    npm start
+## Get CamBuzz
 
-Open http://localhost:3000. For development use npm run dev. Campus content requires sign-in and an approved membership. Only the loopback test runner uses synthetic data. The service worker caches the application shell and bundled assets. Live accounts require connectivity.
+| Device | Installation |
+| --- | --- |
+| Android 8+ | [Download the signed APK](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz.apk). A current browser is required. |
+| iPhone | Open [CamBuzz in Safari](https://sturent-beta.vercel.app/), tap **Share → Add to Home Screen → Add**. Enable **Open as Web App** if available. |
+| iOS developers | [Unsigned IPA](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-unsigned.ipa) for signing or [Apple silicon simulator build](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-Simulator.zip). The IPA requires Apple signing before device installation. |
+| Desktop | [Use the web app](https://sturent-beta.vercel.app/). No installation needed. |
 
-## Enable student access
+[Build instructions and checksums](docs/MOBILE.md) · [Release verification](docs/RELEASE-CHECKS.md)
 
-The included project defaults point at the existing CamBuzz Supabase instance. Its migrations have already been applied. For an independent Supabase project set both VITE_SUPABASE variables before building, then apply supabase/migrations in timestamp order. Skip the second migration if public.rls_auto_enable() does not exist. Keep campus_private outside the exposed schemas.
+## A day on campus
 
-Enable email confirmation in Supabase Auth, set the Site URL and allow the exact application root URL including its trailing slash in redirect URLs. Configure SMTP for student delivery. Check a real email code before rollout. See AUTH-SETUP.md for Google, Apple, Microsoft and email OTP configuration.
+| When you need to… | Open |
+| --- | --- |
+| Check a timetable, plan exams or estimate attendance | **Campus Desk** for classes, tasks, grades and attendance targets |
+| Find tryouts or organise a fest | **Events** for sports, RSVPs, reminders, calendar exports and QR check-in |
+| Recruit a team or meet other photographers | **Clubs** for discovery, membership, announcements and group chat |
+| Buy a textbook or offer a service | **Marketplace** for photo listings, wanted posts, requests and ratings |
+| Find a lab partner or a missing ID | **Boards** for study groups, lost items, mentoring, polls and projects |
+| Contact a classmate | **Messages** for direct and group conversations, private attachments and moderation |
 
-Supabase Cron checks academic terms daily at midnight in India. May 31 advances both year and semester. December 1 advances only the semester. Values stop at Year 4 and Semester 8. Missed dates are applied once, including dates between application and approval. Students without a saved term can set it once in Edit profile. On a rollover date, enter the new term.
+**Missing college?** Choose **Request a college** on the sign-in or registration page. A main administrator reviews requests and appoints campus administrators for one-year terms. Campus administrators review applications and moderate their own college. [How access works](docs/OPERATIONS.md#main-administration)
 
-Create a college and reserve its administrator as described under Campus administration. Only colleges with an active administrator appear in registration. A confirmed student account applies with a globally unique username, full name, roll number, department, year, semester and student ID. Invitations are optional. Neither invitations nor matching email domains bypass review.
+## Under the hood
 
-Campus admin → Applications → Review ID opens the private ID for one applicant. Approval creates membership in that campus. Rejection allows a fresh application. Both decisions clear the ID photo and academic fields from the application. Approval copies department, year and semester to the campus profile and roll number to owner-only storage. Students may edit these fields. Unreviewed applications retain these details until a decision or account deletion. Set a campus review schedule and disclose backup retention to applicants. Existing members can claim a username once in Edit profile.
+SvelteKit and Tailwind power the interface. Hono handles server requests. Supabase provides Auth, PostgreSQL, row-level security and Realtime. Private media uses Backblaze B2 with a Supabase Storage fallback for supported images. Android uses a Trusted Web Activity and iPhone uses WebKit. Both clients share the hosted app, so they need a connection for live data.
 
-Create a single-use student invitation from Campus admin. Share the code privately with the intended applicant. It expires after seven days.
+## Run locally
 
-## Media
+Use Node 24.5+ and npm. For a separate deployment, configure your own Supabase project using the [operating guide](docs/OPERATIONS.md) before building. The default public connection points at the hosted project.
 
-Create a private Backblaze B2 bucket in the `eu-central-003` region and a bucket-scoped application key with read and write access. Set `B2_BUCKET`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_ENDPOINT` and `B2_REGION` in the server environment, then restart. Keep the bucket private. Without B2 credentials, profile and post images use the private Supabase campus-images bucket created by the campus_images migration. Chat attachments require B2. Verify an upload and retrieval with a real account before rollout. The B2 bucket name is separate from the application key name.
-
-Marketplace listings support product photos. Listings are grouped into offers and requests, categorized by student need, and sorted by date or price. The acquisition button records a request visible to both the student and listing owner. The owner can accept or decline it. It does not process payment or complete a transaction automatically.
-
-## Campus operations
-
-Students can share links from post details. Access still requires membership. Set profiles.official to true in the Supabase dashboard only for college-approved publishers. Only their pinned posts are promoted. Club owners control recruitment and membership, and appointed leaders can remove club messages.
-
-Review reports as an administrator in the Supabase dashboard by filtering public.activity on kind = 'report'. Reports are private to the submitting student and database administrators. Blocking stops direct messages in both directions. It does not remove a student's contributions to shared clubs.
-
-Set the site root and the password recovery redirect ending in /?recover=1 in Supabase Auth. In-app reminders default to 30 minutes before an event. Settings also offers 10 minutes, 60 minutes or one day. Download the calendar file for an external alarm. Events without an end time export with a one-hour duration.
-
-## Tests
-
-Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089, 3093 and 3095 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, a mobile marketplace exchange, college requests, registration selection and annual appointments.
-
-Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
-
-## Assets
-
-Social icons from Font Awesome Free by Fonticons, Inc. are licensed under CC BY 4.0 (static/fontawesome-license.txt). DM Sans and Lucide license files accompany the bundled assets. The bee is original SVG artwork. Sample images are from Unsplash. The following IDs correspond to the numbered WebP files at https://images.unsplash.com/photo-ID.
-
-- 0 1506157786151-b8491531f063
-- 1 1546519638-68e109498ffc
-- 4 1517466787929-bc90951d0974
-- 5 1455390582262-044cdead277a
-- 6 1500648767791-00dcc994a43e
-- 7 1494790108377-be9c29b29330
-- 8 1516035069371-29a1b244cc32
-- 9 1519389950473-47ba0277781c
-
-## Main administration
-
-Apply migrations through `20261230090000_college_control.sql` in order. Keep email confirmation enabled. To bootstrap a separate installation, confirm the intended owner's identity, copy their account UUID from Supabase Auth, then run this privately as a database operator. Check that it returns exactly one account.
-
-```sql
-insert into campus_private.platform_owners(account)
-select id from auth.users
-where id = 'VERIFIED_ACCOUNT_UUID'::uuid and email_confirmed_at is not null
-returning account;
+```sh
+npm ci
+cp .env.example .env
+# Configure .env before connecting a development database.
+npm run build
+npm start
 ```
 
-The role follows the verified account UUID, independently of any campus role. Revoke by deleting that specific row from `campus_private.platform_owners`. Sign in again and open **Main admin** from My Hive, your own profile or registration.
+Open [localhost:3000](http://localhost:3000). For local development use `npm run dev`. The test suite uses Python Playwright and Chromium. Run `npm test` for build, type, API and browser checks.
 
-- Select **Add college** or review a submission under **Requests**. Anyone can request a college from sign-in, sign-up or registration. Verify the institution and contact independently. Approval creates a college without granting any role to the requester.
-- Choose a member of that college for an immediate appointment, or reserve the role for a verified email. Contact the nominee separately. Reservations send no email and expire in 14 days. Sign-in with that verified address activates the appointment and replaces any current administrator. Members and pending applicants of other colleges cannot be appointed.
-- **Term review** lists vacancies and terms ending within 30 days. Each appointment or renewal starts a year from activation. Expiry or revocation closes admissions until a replacement takes office. Existing campuses start with a year from migration. The main administrator has no annual expiry.
-- **Pause admissions** keeps the campus available to existing members. **Suspend campus** blocks campus access until reopened. Suspension preserves records. **Activity** shows the latest 100 management actions. Resolved college requests are purged after 90 days.
-- Students select an open, staffed campus by name and location. Membership and approval are bound to the campus UUID. Main administration grants access to institutional details, counts and a campus-specific candidate search. It does not grant access to other campuses' messages, ID photos or feeds.
+## Project guide
 
-Run `tests/college-control.sql` against a migrated staging project for rollback-only lifecycle and isolation checks.
+- [Development history, release cycle and roadmap](docs/DEVELOPMENT.md)
+- [Mobile builds, signing and updates](docs/MOBILE.md)
+- [Database setup, storage and campus administration](docs/OPERATIONS.md)
+- [Email codes and provider setup](AUTH-SETUP.md)
+- [Campus feature guide](CAMPUS-RELEASE.md)
+- [Security and privacy boundaries](SECURITY.md)
 
-## Campus administration
-
-Campus admin appears in My Hive and Account. The dashboard provides one-use student invitations, publisher verification, report resolution, reversible content hiding and an audit trail. A verified publisher can pin an announcement but has no campus administrator privileges. Private rooms and direct messages are outside the campus content dashboard.
-
-Use Messages → New group, then Conversation options → Manage room to add students. Room creators control admin appointments. Room admins can moderate messages, approve join requests, remove regular members, and switch posting to admins only. Club leaders have the same chat controls.
-
-The public build ignores the old DEMO variable. Production requires working Supabase Auth email delivery. Test the confirmation and redirect before inviting students. Never set STURENT_TEST_FIXTURES in a deployment.
-
-## Campus experience
-
-Apply the migrations through `20261228092000_review_badges.sql` in order before deploying this version. The admin Students tab allows confirmation of graduation for Year 4, Semester 8 and reversal of that decision. This updates the badge only. Verified student badges require a recorded campus approval. Use the private admin log for recent moderation reasons.
-
-Room owners can transfer ownership to an existing admin and remain an admin. A room has one pinned announcement. Direct typing signals carry no text, expire from view after six seconds and are cleaned up every minute. Message windows retain unread messages and announcements. Opening search requests longer history for the selected conversation.
-
-Listings support a cover and two additional photos. After accepting a request, the owner confirms the exchange before the requester can rate it once. Seller averages cover rated, visible listings on the same campus. Removing a listing also removes its associated feedback.
-
-The rollback-only checks in `tests/community.sql` and `tests/registration.sql` exercise the new database behavior with temporary records. Verify real-time delivery on two signed-in staging devices before a campus-wide release.
-
-## Campus Desk release
-
-Apply migrations through `20261229100000_campus_desk.sql`. Deploy `supabase/functions/campus-push/index.ts` to the same project as `campus-push`. The function validates each bearer token with Supabase Auth and requires an approved campus profile before any operation. Its hosted service credentials must stay in the function runtime. Never put them in Vite variables. When moving deployments, update the VAPID subject in the function.
-
-Students can open **Campus desk** from My Hive or the search icon. Planner entries are self-reported and private to that account. The GPA calculator assumes credit-weighted grade points on a ten-point scale. Department and interest filters are for discovery. Posts on boards are visible throughout the college, including links to external resources. Votes are identifiable. For a student election use a separate approved voting system.
-
-After an RSVP, open **My QR pass** from the event. The organiser opens **Attendance sheet**, takes or uploads a photo of the code or pastes it, and confirms **Check in**. Photos are decoded on the device. Cancelling an RSVP removes its pass and any linked check-in. Export the attendance sheet before removing registrations. External registration forms have their own records.
-
-Direct message push is opt-in under Settings. Browsers must support Web Push and have an active service worker. Delivery uses the sender's app to request a single wake-up for a recent, unread direct message. Quiet hours are 22:00–07:00 India time. Event reminders remain in-app. Verify a real delivery on two opted-in devices, including mute and sign-out behavior, before relying on push.
-
-Private PDFs use the `campus-documents` Supabase Storage bucket and have a 3 MiB limit. Upload validation checks size and the PDF header. This does not certify the file as safe. Access follows chat membership or file ownership. Set a retention policy for orphaned files, and add malware scanning before permitting untrusted document distribution at scale.
-
-Run `npm test` for the browser and simulated-service suite. Run `tests/desk.sql` in a disposable migrated database to check planner isolation, document access, voting, reactions, and event passes with temporary records. These tests roll back their data.
+CamBuzz began as a Java Swing project called StuRent. The repository and deployment URL retain that earlier name.
