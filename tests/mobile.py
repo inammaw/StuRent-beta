@@ -30,8 +30,16 @@ try:
             page.route("**/*.supabase.co/**", mock)
             page.goto(url)
             expect(page.locator(".welcome-copy")).to_be_visible()
-            assert page.request.get(url + "/manifest.webmanifest").json()["display"] == "standalone"
-            assert page.request.get(url + "/.well-known/assetlinks.json").json()[0]["target"]["package_name"] == "app.cambuzz.campus"
+            # Exercise the same navigation origin and proxy settings as the app.
+            manifest, association = page.evaluate("""async () => Promise.all(
+                ['/manifest.webmanifest', '/.well-known/assetlinks.json'].map(async path => {
+                    const response = await fetch(path);
+                    if (!response.ok || response.redirected) throw Error(path);
+                    return response.json();
+                })
+            )""")
+            assert manifest["display"] == "standalone"
+            assert association[0]["target"]["package_name"] == "app.cambuzz.campus"
             assert page.locator('link[rel="apple-touch-icon"]').evaluate("el => el.href") == url + "/icon-192.png"
             if device == "Safari":
                 page.locator(".install-help summary").click()

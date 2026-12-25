@@ -23,7 +23,7 @@ bash mobile/android/build.sh
 unset STORE_PASS
 ```
 
-The APK is in `mobile/android/build/`. Use a unique version code on every update. Securely back up the release keystore and password separately. A replacement key cannot normally update an existing installation. Forks must change the origin, package identity and site association. Never publish a development certificate as the production association. [Android CI](../.github/workflows/android.yml) generates a temporary key for its emulator check.
+The APK is in `mobile/android/build/`. Use a unique version code on every update. Securely back up the release keystore and password separately. A replacement key cannot normally update an existing installation. Forks must change the origin, package identity and site association. Never publish a development certificate as the production association. [Android CI](../.github/workflows/android.yml) generates a temporary key for a fresh build and also checks the published APK separately.
 
 ## iPhone Home Screen
 
