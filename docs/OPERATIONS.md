@@ -1,6 +1,6 @@
 # Running CamBuzz
 
-[Overview](../README.md) · [Mobile setup](MOBILE.md) · [Sign-in](../AUTH-SETUP.md) · [Security](../SECURITY.md)
+[Overview](../README.md) · [Browser access](../README.md#get-cambuzz) · [Sign-in](../AUTH-SETUP.md) · [Security](../SECURITY.md)
 
 ## Run
 

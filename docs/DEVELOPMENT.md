@@ -1,6 +1,6 @@
 # How CamBuzz grew
 
-[Get the app](../README.md) · [Operating guide](OPERATIONS.md) · [Mobile builds](MOBILE.md) · [Roadmap](#next-releases)
+[Get the app](../README.md) · [Operating guide](OPERATIONS.md) · [Roadmap](#next-releases)
 
 ## The original problem
 
@@ -23,7 +23,7 @@ The links point to the changes that introduced or revised each feature. Earlier 
 | 09 · Reliability | Event status and mobile layouts improved. A successful message send now survives a failed refresh without inviting duplicate sends. | [UI](https://github.com/inammaw/StuRent-beta/commit/4236801) · [Recovery](https://github.com/inammaw/StuRent-beta/commit/0f4a8f8) |
 | 10 · Campus Desk | Timetables, grade estimates, attendance planning, community boards, polls and QR event passes expanded the student toolkit. | [Campus Desk](https://github.com/inammaw/StuRent-beta/commit/f745127) |
 | 11 · Multiple colleges | Public college requests, a staffed college picker, a main administrator and one-year campus leadership terms. Membership stays tied to the college ID. | [College control](https://github.com/inammaw/StuRent-beta/commit/a969674) |
-| 12 · Mobile release | Android Trusted Web Activity, WebKit for iPhone, Apple Home Screen instructions, mobile authentication checks, build automation and release checksums. | [iOS](https://github.com/inammaw/StuRent-beta/commit/31bfab4) · [Android](https://github.com/inammaw/StuRent-beta/commit/2356890) · [v1.0.0](https://github.com/inammaw/StuRent-beta/releases/tag/v1.0.0) |
+| 12 · Mobile web | The standalone phone packages were withdrawn. Students can use the website on phones and add it to their Home Screen. | [Browser access](../README.md#get-cambuzz) |
 
 ## How an update ships
 
@@ -31,9 +31,9 @@ The links point to the changes that introduced or revised each feature. Earlier 
 2. **Design for the smallest screen.** Check the action with a keyboard, a touch screen, reduced motion, large text and a slow connection. Include an empty state, a loading state, a retry and a success state.
 3. **Decide who can read and write.** For every new table or RPC, identify the owner, campus and allowed roles. Include a second college in the test. Keep sensitive fields out of public profile responses.
 4. **Build on a branch.** Add a forward migration for database changes. Preserve compatibility with the deployed app during rollout. Keep test fixtures on loopback and use a separate Supabase project for development.
-5. **Verify.** Run `npm ci`, `npm test` and `npm audit`. Run the six transaction-based SQL fixtures under `tests/` on a migrated staging database. Check a successful action and its failure path. For phone updates run both [mobile workflows](../.github/workflows) and the [device checklist](MOBILE.md#release-checklist).
-6. **Review and release.** Record data retention changes and back up before migrations. Apply compatible migrations, deploy functions and the web app, then test the deployed origin. Bump native build numbers for new packages. Sign, verify and attach the binaries and SHA-256 sums to a versioned GitHub release.
-7. **Monitor and recover.** Watch sign-in failures, upload errors, message delays and cross-campus access reports. For regressions restore the last compatible web deployment and pause a problematic release. Use a reviewed corrective migration for data changes. Mobile fixes need a newer build number and the original signing identity.
+5. **Verify.** Run `npm ci`, `npm test` and `npm audit`. Run the six transaction-based SQL fixtures under `tests/` on a migrated staging database. Check a successful action and its failure path. Check phone layouts and sign-in redirects in Chromium and WebKit.
+6. **Review and release.** Record data retention changes and back up before migrations. Apply compatible migrations, deploy functions and the web app, then test the deployed origin. Confirm that the manifest and Home Screen shortcuts still open the site.
+7. **Monitor and recover.** Watch sign-in failures, upload errors, message delays and cross-campus access reports. For regressions restore the last compatible web deployment and pause a problematic release. Use a reviewed corrective migration for data changes.
 8. **Close the loop.** Record the shipped change and evidence in this timeline, update [release checks](RELEASE-CHECKS.md), and move completed proposals out of the roadmap.
 
 ## Next releases
@@ -42,11 +42,10 @@ These are proposals, with no committed dates.
 
 | Priority | Proposed update | What would count as done |
 | --- | --- | --- |
-| First | Signed iOS beta and Android distribution | Register the identifiers, sign with owner-controlled credentials, pass a real-device pilot, publish privacy disclosures and test an upgrade without losing access. |
 | First | End-to-end access checks | Verify email delivery, each enabled provider, password recovery and session revocation on physical phones at two test colleges. |
 | First | Attachment safety and retention | Scan PDFs, clean up orphaned objects and document deletion and backup windows. Verify removal without affecting another campus. |
 | Next | Leadership reminders | Alert the main administrator before a term ends and confirm the handover without duplicate reminders. |
-| Next | Native notifications and deep links | Add opt-in APNs and Android notification delivery, respect quiet hours and recheck campus membership before opening a link. |
+| Next | Web notifications and links | Test notification delivery across supported browsers, respect quiet hours and recheck campus membership before opening a link. |
 | Next | Accessibility and language | Test VoiceOver and TalkBack, then pilot English and Malayalam with students. |
 | Later | Large campus performance | Measure feed and chat latency against a staging dataset, tune paging and load images on demand. Keep private content out of shared caches. |
 

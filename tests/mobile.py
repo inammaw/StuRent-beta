@@ -1,4 +1,4 @@
-"""Check the iPhone install hint, OAuth handoff and Android association without real accounts."""
+"""Check Home Screen support and mobile browser sign-in without real accounts."""
 import os
 import subprocess
 from urllib.parse import urlsplit, parse_qs
@@ -13,11 +13,9 @@ try:
     with sync_playwright() as pw:
         browser = (pw.webkit.launch() if os.getenv("WEBKIT") else
                    pw.chromium.launch(executable_path="/usr/bin/chromium"))
-        for device in ("Safari", "CamBuzzIOS/1.0", "Android"):
+        for device in ("Safari", "Android"):
             opts = dict(pw.devices["Pixel 5" if device == "Android" else "iPhone 13"])
             opts.pop("default_browser_type", None)
-            if device == "CamBuzzIOS/1.0":
-                opts["user_agent"] += " " + device
             page = browser.new_page(**opts, service_workers="block")
             page.set_default_timeout(12000)
             errors = []
@@ -31,15 +29,13 @@ try:
             page.goto(url)
             expect(page.locator(".welcome-copy")).to_be_visible()
             # Exercise the same navigation origin and proxy settings as the app.
-            manifest, association = page.evaluate("""async () => Promise.all(
-                ['/manifest.webmanifest', '/.well-known/assetlinks.json'].map(async path => {
-                    const response = await fetch(path);
-                    if (!response.ok || response.redirected) throw Error(path);
-                    return response.json();
-                })
-            )""")
+            manifest = page.evaluate("""async () => {
+                const response = await fetch('/manifest.webmanifest');
+                if (!response.ok || response.redirected) throw Error(response.url);
+                return response.json();
+            }""")
             assert manifest["display"] == "standalone"
-            assert association[0]["target"]["package_name"] == "app.cambuzz.campus"
+            assert manifest["start_url"] == "/"
             assert page.locator('link[rel="apple-touch-icon"]').evaluate("el => el.href") == url + "/icon-192.png"
             if device == "Safari":
                 page.locator(".install-help summary").click()
@@ -51,11 +47,7 @@ try:
             with page.expect_request("**/auth/v1/authorize?**") as req:
                 page.get_by_role("button", name="Continue with Google").click()
             params = parse_qs(urlsplit(req.value.url).query)
-            if device == "CamBuzzIOS/1.0":
-                assert params["redirect_to"] == ["app.cambuzz.campus://auth/finish"]
-                assert params["code_challenge_method"][0].lower() == "s256"
-            else:
-                assert params["redirect_to"] == [url + "/"]
+            assert params["redirect_to"] == [url + "/"]
             assert not errors, errors
             print("PASS", device, flush=True)
             page.close()

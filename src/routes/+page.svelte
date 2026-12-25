@@ -1232,8 +1232,6 @@
   }
   let providerError = $state(false);
   let showInstall = $state(false);
-  // The native iPhone client uses a system authentication session and a PKCE callback.
-  let iosClient = false;
   async function loadProviders() {
     try {
       const res = await fetch(url + "/auth/v1/settings", {
@@ -1255,7 +1253,7 @@
     const { error } = await client.auth.signInWithOAuth({
       provider,
       options: {
-        redirectTo: iosClient ? "app.cambuzz.campus://auth/finish" : location.origin + "/",
+        redirectTo: location.origin + "/",
         scopes: provider === "azure" ? "email" : undefined,
       },
     });
@@ -1377,9 +1375,9 @@
     await connect();
   }
   onMount(() => {
-    iosClient = navigator.userAgent.includes("CamBuzzIOS/");
-    showInstall = !iosClient && /iPhone|iPad|iPod/.test(navigator.userAgent)
-      && !matchMedia("(display-mode: standalone)").matches;
+    showInstall =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) &&
+      !matchMedia("(display-mode: standalone)").matches;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       reduced = motion.matches;
@@ -1424,7 +1422,7 @@
     window.addEventListener("offline", update);
     run(async () => {
       const { createClient } = await import("@supabase/supabase-js");
-      client = createClient(url, key, iosClient ? { auth: { flowType: "pkce" } } : {});
+      client = createClient(url, key);
       const {
         data: { session },
         error: sessionError,

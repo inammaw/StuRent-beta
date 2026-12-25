@@ -1,9 +1,0 @@
-<resources>
-    <style name="Campus" parent="android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">#ffe272</item>
-        <item name="android:statusBarColor">#ffe272</item>
-        <item name="android:windowLightStatusBar">true</item>
-    </style>
-    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://sturent-beta.vercel.app\"}}]</string>
-    <color name="honey">#ffe272</color>
-</resources>

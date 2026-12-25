@@ -5,7 +5,6 @@
   <p>Catch the next match. Start a club. Give last semester’s books a second life.</p>
   <p>
     <a href="https://sturent-beta.vercel.app/"><strong>Open CamBuzz</strong></a> &nbsp; · &nbsp;
-    <a href="https://github.com/inammaw/StuRent-beta/releases/tag/v1.0.0">Mobile downloads</a> &nbsp; · &nbsp;
     <a href="docs/DEVELOPMENT.md">The story so far</a> &nbsp; · &nbsp;
     <a href="docs/DEVELOPMENT.md#next-releases">Roadmap</a>
   </p>
@@ -26,14 +25,13 @@ CamBuzz is a private community for each college. Students choose a campus, verif
 
 ## Get CamBuzz
 
-| Device | Installation |
+| Device | How to open CamBuzz |
 | --- | --- |
-| Android 8+ | [Download the signed APK](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz.apk). A current browser is required. |
+| Android | Open [CamBuzz in Chrome](https://sturent-beta.vercel.app/). To keep a shortcut, use **Menu → Add to Home screen**. |
 | iPhone | Open [CamBuzz in Safari](https://sturent-beta.vercel.app/), tap **Share → Add to Home Screen → Add**. Enable **Open as Web App** if available. |
-| iOS developers | [Unsigned IPA](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-unsigned.ipa) for signing or [Apple silicon simulator build](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-Simulator.zip). The IPA requires Apple signing before device installation. |
 | Desktop | [Use the web app](https://sturent-beta.vercel.app/). No installation needed. |
 
-[Build instructions and checksums](docs/MOBILE.md) · [Release verification](docs/RELEASE-CHECKS.md)
+[Release verification](docs/RELEASE-CHECKS.md)
 
 ## A day on campus
 
@@ -50,7 +48,7 @@ CamBuzz is a private community for each college. Students choose a campus, verif
 
 ## Under the hood
 
-SvelteKit and Tailwind power the interface. Hono handles server requests. Supabase provides Auth, PostgreSQL, row-level security and Realtime. Private media uses Backblaze B2 with a Supabase Storage fallback for supported images. Android uses a Trusted Web Activity and iPhone uses WebKit. Both clients share the hosted app, so they need a connection for live data.
+SvelteKit and Tailwind power the interface. Hono handles server requests. Supabase provides Auth, PostgreSQL, row-level security and Realtime. Private media uses Backblaze B2 with a Supabase Storage fallback for supported images. The web app caches its interface for repeat visits. Live campus data requires a connection.
 
 ## Run locally
 
@@ -69,7 +67,6 @@ Open [localhost:3000](http://localhost:3000). For local development use `npm run
 ## Project guide
 
 - [Development history, release cycle and roadmap](docs/DEVELOPMENT.md)
-- [Mobile builds, signing and updates](docs/MOBILE.md)
 - [Database setup, storage and campus administration](docs/OPERATIONS.md)
 - [Email codes and provider setup](AUTH-SETUP.md)
 - [Campus feature guide](CAMPUS-RELEASE.md)
