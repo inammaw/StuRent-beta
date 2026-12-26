@@ -3,13 +3,14 @@ import os
 import time
 import subprocess
 from playwright.sync_api import sync_playwright, expect
+from browser import chromium_executable
 
 url = "http://127.0.0.1:3085"
 server = subprocess.Popen(["node","server.mjs"], env=dict(
     os.environ, PORT="3085", HOST="127.0.0.1", ORIGIN=url, STURENT_TEST_FIXTURES="0"))
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path="/usr/bin/chromium")
+        browser = pw.chromium.launch(executable_path=chromium_executable())
         page = browser.new_page(service_workers="block")
         page.set_default_timeout(15000)
         page.route_web_socket("**/*.supabase.co/**", lambda route: None)

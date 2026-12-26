@@ -118,11 +118,11 @@ Deno.serve(async (req) => {
       .limit(8);
     if (!data?.length) return respond();
     const keys = await signingKeys();
-    const hour =
+    const minutes =
       (new Date().getUTCHours() * 60 + new Date().getUTCMinutes() + 330) % 1440;
     await Promise.allSettled(
       data.map(async (device) => {
-        if (device.quiet && (hour < 420 || hour >= 1320)) return;
+        if (device.quiet && (minutes < 420 || minutes >= 1320)) return;
         // No sender, conversation or message data leaves the project.
         const details = push.generateRequestDetails(
           { endpoint: device.endpoint },

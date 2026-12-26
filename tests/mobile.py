@@ -3,6 +3,7 @@ import os
 import subprocess
 from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import sync_playwright, expect
+from browser import chromium_executable
 
 url = os.getenv("CAMBUZZ_TEST_URL", "http://127.0.0.1:3096")
 server = None
@@ -12,7 +13,7 @@ if "CAMBUZZ_TEST_URL" not in os.environ:
 try:
     with sync_playwright() as pw:
         browser = (pw.webkit.launch() if os.getenv("WEBKIT") else
-                   pw.chromium.launch(executable_path="/usr/bin/chromium"))
+                   pw.chromium.launch(executable_path=chromium_executable()))
         for device in ("Safari", "Android"):
             opts = dict(pw.devices["Pixel 5" if device == "Android" else "iPhone 13"])
             opts.pop("default_browser_type", None)

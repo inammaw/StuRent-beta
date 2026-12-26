@@ -95,6 +95,7 @@
     Events: CalendarDays,
     Clubs: Users,
     Market: Store,
+    Inbox: MessageCircle,
   };
   const labels = {
     Desk: "Campus desk",
@@ -872,6 +873,8 @@
     directory = false;
     file = undefined;
     reply = "";
+    actionsFor = "";
+    swipe = null;
     failed = false;
     page = next;
     query = "";
@@ -1569,7 +1572,15 @@
     const start = body.get("start")
       ? new Date(String(body.get("start"))).getTime()
       : 0;
-    if (kind === "Events" && !(start > Date.now())) {
+    if (
+      kind === "Events" &&
+      !(start > Date.now()) &&
+      !(
+        editing &&
+        Number.isFinite(start) &&
+        Math.floor(start / 60000) === Math.floor(editing.start / 60000)
+      )
+    ) {
       const field = form.querySelector<HTMLInputElement>("[name=start]")!;
       field.setCustomValidity("Choose a future date.");
       field.reportValidity();
@@ -2177,6 +2188,51 @@
     ),
   );
   let reactionMenu = $state("");
+  let actionsFor = $state("");
+  let swipe = $state<{
+    id: string;
+    x: number;
+    y: number;
+    dx: number;
+    lock: "h" | "v" | null;
+  } | null>(null);
+  function swipeStart(e: PointerEvent, id: string) {
+    if (e.pointerType === "mouse") return;
+    actionsFor = "";
+    swipe = { id, x: e.clientX, y: e.clientY, dx: 0, lock: null };
+  }
+  function swipeMove(e: PointerEvent, id: string) {
+    if (!swipe || swipe.id !== id) return;
+    const dx = e.clientX - swipe.x,
+      dy = e.clientY - swipe.y;
+    if (!swipe.lock) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      swipe.lock = Math.abs(dx) > Math.abs(dy) && dx > 0 ? "h" : "v";
+      if (swipe.lock === "h") {
+        try {
+          (e.currentTarget as Element).setPointerCapture(e.pointerId);
+        } catch {}
+      }
+    }
+    if (swipe.lock !== "h") return;
+    swipe.dx = Math.max(0, Math.min(76, dx));
+  }
+  function swipeEnd(id: string) {
+    if (!swipe || swipe.id !== id) return;
+    const armed = swipe.lock === "h" && swipe.dx >= 46;
+    swipe = null;
+    if (!armed) return;
+    reply = id;
+    actionsFor = "";
+    if (navigator.vibrate) navigator.vibrate(8);
+    tick().then(() =>
+      document.querySelector<HTMLTextAreaElement>("#message textarea")?.focus(),
+    );
+  }
+  function toggleActions(e: MouseEvent, id: string) {
+    if ((e.target as HTMLElement).closest("button, a, blockquote")) return;
+    actionsFor = actionsFor === id ? "" : id;
+  }
   type Reaction = { student: string; emoji: string; message: string };
   let reactions = $state<Reaction[]>([]);
   $effect(() => {
@@ -2345,6 +2401,10 @@
             onclick={() => go(tab as Section)}
           >
             <Icon />{labels[tab as Section]}
+            {#if tab === "Inbox" && prefs.badges && unread.length}<b
+                class="nav-dot"
+                aria-hidden="true"
+              ></b>{/if}
           </button>
         {/each}
       </nav>
@@ -2355,14 +2415,6 @@
           onclick={() => desk()}
         >
           <Search />
-        </button>
-        <button
-          class="circle"
-          {@attach hint}
-          aria-label="Messages"
-          onclick={() => go("Inbox")}
-        >
-          <MessageCircle />{#if prefs.badges && unread.length}<b></b>{/if}
         </button>
         <button
           class="circle"
@@ -2893,25 +2945,28 @@
                 aria-label="Search people and clubs"
                 bind:value={search}
               />
-              <button
-                class="soft newgroup"
-                onclick={() => {
-                  groupName = "";
-                  show("newgroup");
-                }}
-              >
-                <Plus />New group
-              </button>
-              {#if !directory}<button
-                  class="soft"
-                  aria-pressed={archived}
+              <div class="thread-actions">
+                <button
+                  class="soft newgroup"
                   onclick={() => {
-                    archived = !archived;
-                    search = "";
+                    groupName = "";
+                    show("newgroup");
                   }}
                 >
-                  {archived ? "Back to recent" : "Archived chats"}
+                  <Plus size={16} />New group
                 </button>
+                {#if !directory}<button
+                    class="soft"
+                    aria-pressed={archived}
+                    onclick={() => {
+                      archived = !archived;
+                      search = "";
+                    }}
+                  >
+                    {archived ? "Back to recent" : "Archived chats"}
+                  </button>{/if}
+              </div>
+              {#if !directory}
                 <h2>Groups & clubs</h2>
                 {#each rooms
                   .filter((p) => showChat(p.id) && (p.owner === hive?.me || has(hive, p, "join")) && p.title
@@ -2922,17 +2977,26 @@
                     class={["thread", { chosen: room === p.id }]}
                     onclick={() => chat(p.id, true)}
                   >
-                    <Users /><span>
-                      {#if prefs.pins.includes(p.id)}<Pin
-                          size={13}
-                        />{/if}{p.title}<small>
+                    <span class="room-icon" aria-hidden="true"><Users size={19} /></span>
+                    <span class="thread-copy">
+                      <span class="thread-top">
+                        <strong>
+                          {#if prefs.pins.includes(p.id)}<Pin
+                              size={12}
+                            />{/if}{p.title}
+                        </strong>
+                        {#if last(p.id)}<small class="thread-time">
+                            {short(last(p.id)!.time)}
+                          </small>{/if}
+                      </span>
+                      <small class="thread-preview">
                         {!prefs.previews
                           ? "Club room"
                           : last(p.id)?.body || "Open group"}
                       </small>
                     </span>
                   </button>
-                {:else}<button onclick={() => go("Clubs")}>
+                {:else}<button class="soft explore-btn" onclick={() => go("Clubs")}>
                     Explore clubs →
                   </button>{/each}{/if}
               <h2>
@@ -2944,26 +3008,36 @@
               </h2>
               {#each contacts as u}
                 {const m = $derived(last(u.id))}
+                {const count = $derived(
+                  unread.filter((x) => x.sender === u.id).length,
+                )}
                 <button
-                  class={["thread", { chosen: peer === u.id }]}
+                  class={["thread", { chosen: peer === u.id, hasUnread: count > 0 }]}
                   onclick={() => chat(u.id)}
                 >
-                  {@render avatar(u.id)}<span>
-                    {#if prefs.pins.includes(u.id)}<Pin
-                        size={13}
-                      />{/if}{u.name}
-                    {#if u.username}<small>@{u.username}</small>{/if}<small>
-                      {!prefs.previews
-                        ? "Direct message"
-                        : m?.body || "Start a conversation"}
-                    </small>
-                  </span>{#if m}<small>
-                      {short(m.time)}
-                    </small>{/if}{#if unread.some((m) => m.sender === u.id)}<b>
-                      {unread.filter((m) => m.sender === u.id).length}
-                    </b>{/if}
+                  {@render avatar(u.id)}
+                  <span class="thread-copy">
+                    <span class="thread-top">
+                      <strong>
+                        {#if prefs.pins.includes(u.id)}<Pin
+                            size={12}
+                          />{/if}{u.name}
+                      </strong>
+                      {#if m}<small class="thread-time">
+                          {short(m.time)}
+                        </small>{/if}
+                    </span>
+                    <span class="thread-bottom">
+                      <small class="thread-preview">
+                        {#if u.username && !m}@{u.username}{:else}{!prefs.previews
+                            ? "Direct message"
+                            : m?.body || "Start a conversation"}{/if}
+                      </small>
+                      {#if count > 0}<b>{count}</b>{/if}
+                    </span>
+                  </span>
                 </button>
-              {:else}<p>
+              {:else}<p class="thread-empty">
                   {search
                     ? "No matches."
                     : "Choose New message to find a classmate."}
@@ -2973,10 +3047,11 @@
               {#if peer || room}
                 {const club = $derived(rooms.find((p) => p.id === room))}
                 <button class="back" onclick={() => go("Inbox")}>
-                  <ArrowLeft />Messages
+                  <ArrowLeft />{club?.title || name(peer || "")}
                 </button>
                 <div class="row chatbar">
                   <button
+                    class="chatbar-title"
                     onclick={() =>
                       club
                         ? club.privateGroup
@@ -2984,7 +3059,11 @@
                           : clubPage(club)
                         : profile(peer)}
                   >
-                    {#if peer}{@render avatar(peer)}{:else}<Users />{/if}<span>
+                    {#if peer}{@render avatar(peer)}{:else}<span
+                        class="room-icon"
+                        aria-hidden="true"
+                        ><Users size={19} /></span
+                      >{/if}<span>
                       <strong>{club?.title || name(peer)}</strong><small>
                         {club
                           ? club.locked
@@ -3188,72 +3267,169 @@
                             campusDate(m.time) &&
                           !m.announcement,
                       )}
+                      {const isMine = $derived(m.sender === hive.me)}
+                      {const savedMsg = $derived(
+                        entries.find(
+                          (r) =>
+                            r.section === "Stars" && r.data.message === m.id,
+                        ),
+                      )}
+                      {const hasReactions = $derived(
+                        reactions.some((r) => r.message === m.id),
+                      )}
+                      {const groupEnd = $derived(
+                        !(
+                          i < visiblePage.length - 1 &&
+                          visiblePage[i + 1].sender === m.sender &&
+                          visiblePage[i + 1].time - m.time < 180000 &&
+                          campusDate(visiblePage[i + 1].time) ===
+                            campusDate(m.time) &&
+                          !visiblePage[i + 1].announcement &&
+                          !m.announcement
+                        ),
+                      )}
+                      {const armed = $derived(
+                        swipe?.id === m.id && swipe.dx >= 46,
+                      )}
                       <div
-                        class={[
-                          "bubble",
-                          { mine: m.sender === hive.me, continued },
+                        role="article"
+                        aria-label={name(m.sender)}
+                        class={["msg-row",
+                          {
+                            mine: isMine,
+                            continued,
+                            swiping: swipe?.id === m.id,
+                            armed,
+                            actions: actionsFor === m.id,
+                          },
                         ]}
+                        style={swipe?.id === m.id
+                          ? `--swipe:${swipe.dx}px`
+                          : undefined}
+                        onpointerdown={(e) => swipeStart(e, m.id)}
+                        onpointermove={(e) => swipeMove(e, m.id)}
+                        onpointerup={() => swipeEnd(m.id)}
+                        onpointercancel={() => (swipe = null)}
                       >
-                        {#if room && !continued}<button
-                            onclick={() => profile(m.sender)}
+                        <span
+                          class={["swipe-reply-icon", { ready: armed }]}
+                          aria-hidden="true"><Reply size={17} /></span
+                        >
+                        <div class="msg-col">
+                          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                          <div
+                            role="group"
+                            aria-label="Message"
+                            class={["bubble",
+                              {
+                                mine: isMine,
+                                continued,
+                                tail: groupEnd,
+                                announcement: !!m.announcement,
+                              },
+                            ]}
+                            onclick={(e) => toggleActions(e, m.id)}
+                            onkeydown={(e) => {
+                              if (e.key === "Enter" || e.key === " ")
+                                actionsFor = actionsFor === m.id ? "" : m.id;
+                            }}
                           >
-                            {name(m.sender)}
-                          </button>{/if}
-                        {#if m.announcement}<h3>{m.announcement}</h3>{/if}
-                        {#if m.reply}<blockquote>
-                            {conversation.find((q) => q.id === m.reply)?.body ||
-                              "Earlier message"}
-                          </blockquote>{/if}
-                        {#if m.image}<img
-                            src={m.image}
-                            alt="Attachment"
-                          />{/if}{m.body}
-                        {#if m.document}<button
-                            class="soft"
-                            onclick={() =>
-                              run(async () => {
-                                const result = await client.storage
-                                  .from("campus-documents")
-                                  .download(m.document!);
-                                if (
-                                  !result.data ||
-                                  (await result.data.slice(0, 5).text()) !==
-                                    "%PDF-"
-                                )
-                                  throw Error("PDF unavailable");
-                                const link = document.createElement("a");
-                                link.href = URL.createObjectURL(result.data);
-                                link.download = "CamBuzz-document.pdf";
-                                link.click();
-                                setTimeout(
-                                  () => URL.revokeObjectURL(link.href),
-                                  30000,
-                                );
-                              })}
-                          >
-                            Download PDF
-                          </button>{/if}
-                        {#if hive}{const savedMsg = $derived(
-                            entries.find(
-                              (r) =>
-                                r.section === "Stars" &&
-                                r.data.message === m.id,
-                            ),
-                          )}
-                          <div class="buzz-react">
+                            {#if room && !continued}<button
+                                class="sender-name"
+                                onclick={() => profile(m.sender)}
+                              >
+                                {name(m.sender)}
+                              </button>{/if}
+                            {#if m.announcement}<h3>{m.announcement}</h3>{/if}
+                            {#if m.reply}<blockquote>
+                                {conversation.find((q) => q.id === m.reply)
+                                  ?.body || "Earlier message"}
+                              </blockquote>{/if}
+                            {#if m.image}<img
+                                class="bubble-photo"
+                                src={m.image}
+                                alt="Attachment"
+                              />{/if}
+                            {#if m.document}<button
+                                class="soft bubble-doc"
+                                onclick={() =>
+                                  run(async () => {
+                                    const result = await client.storage
+                                      .from("campus-documents")
+                                      .download(m.document!);
+                                    if (
+                                      !result.data ||
+                                      (await result.data.slice(0, 5).text()) !==
+                                        "%PDF-"
+                                    )
+                                      throw Error("PDF unavailable");
+                                    const link = document.createElement("a");
+                                    link.href = URL.createObjectURL(
+                                      result.data,
+                                    );
+                                    link.download = "CamBuzz-document.pdf";
+                                    link.click();
+                                    setTimeout(
+                                      () => URL.revokeObjectURL(link.href),
+                                      30000,
+                                    );
+                                  })}
+                              >
+                                Download PDF
+                              </button>{/if}
+                            <div class="bubble-line">
+                              {#if m.body}<span class="bubble-text">{m.body}</span>{/if}
+                              <span class="msg-stamp">
+                                <time datetime={new Date(m.time).toISOString()}>
+                                  {short(m.time)}
+                                </time>
+                                {#if isMine}<span
+                                    class={["delivery", { seen: m.seen }]}
+                                    title={m.seen ? "Read" : "Sent"}
+                                    aria-label={m.seen ? "Read" : "Sent"}
+                                  >
+                                    {#if m.seen}✓✓{:else}✓{/if}
+                                  </span>{/if}
+                              </span>
+                            </div>
+                          </div>
+                          {#if hive && (hasReactions || reactionMenu === m.id)}
+                            <div class="buzz-react">
+                              {#each ["👍", "❤️", "😂", "🎉", "😮", "🙏"] as emoji}
+                                {const count = $derived(
+                                  reactions.filter(
+                                    (r) =>
+                                      r.message === m.id && r.emoji === emoji,
+                                  ).length,
+                                )}
+                                {#if count || reactionMenu === m.id}<button
+                                    onclick={() =>
+                                      run(() => react(m.id, emoji))}
+                                  >
+                                    {emoji}{#if count}<span>{count}</span>{/if}
+                                  </button>{/if}{/each}
+                            </div>
+                          {/if}
+                        </div>
+                        <div class="msg-tools" role="toolbar" aria-label="Message actions">
+                          {#if hive}
                             <button
+                              {@attach hint}
                               aria-label="React to message"
+                              data-hint="React"
                               onclick={() =>
                                 (reactionMenu =
                                   reactionMenu === m.id ? "" : m.id)}
                             >
-                              <Smile size={14} />
+                              <Smile size={15} />
                             </button>
                             <button
+                              {@attach hint}
                               aria-label={savedMsg
                                 ? "Unstar message"
                                 : "Star message"}
                               aria-pressed={!!savedMsg}
+                              data-hint={savedMsg ? "Unstar" : "Star"}
                               onclick={() =>
                                 storeEntry(
                                   savedMsg || {
@@ -3268,40 +3444,21 @@
                                   !!savedMsg,
                                 )}
                             >
-                              <Star size={14} />
+                              <Star size={15} />
                             </button>
-                            {#each ["👍", "❤️", "😂", "🎉", "😮", "🙏"] as emoji}
-                              {const count = $derived(
-                                reactions.filter(
-                                  (r) =>
-                                    r.message === m.id && r.emoji === emoji,
-                                ).length,
-                              )}
-                              {#if count || reactionMenu === m.id}<button
-                                  onclick={() => run(() => react(m.id, emoji))}
-                                >
-                                  {emoji}{count || ""}
-                                </button>{/if}{/each}
-                          </div>{/if}
-                        <small>
-                          <time datetime={new Date(m.time).toISOString()}>
-                            {short(m.time)}
-                          </time>
-                          {#if m.sender === hive.me}<span
-                              class={["delivery", { seen: m.seen }]}
-                            >
-                              {m.seen ? "Read" : "Sent"}
-                            </span>{/if}
+                          {/if}
                           <button
                             {@attach hint}
-                            data-hint="Reply to this message"
+                            aria-label="Reply to message"
+                            data-hint="Reply"
                             onclick={() => (reply = m.id)}
                           >
-                            <Reply />Reply
+                            <Reply size={15} />
                           </button>
-                          {#if m.sender !== hive.me}<button
+                          {#if !isMine}<button
                               {@attach hint}
                               aria-label="Report message"
+                              data-hint="Report"
                               onclick={() => {
                                 reportTarget = m.sender;
                                 reportPost = room;
@@ -3313,6 +3470,10 @@
                               <Flag size={14} />
                             </button>{/if}
                           {#if club && (club.owner === hive.me || hive.marks.some((x) => x.uid === hive?.me && x.post === room && x.role === "leader"))}<button
+                              {@attach hint}
+                              class="danger"
+                              aria-label="Remove message"
+                              data-hint="Remove"
                               onclick={() =>
                                 run(async () => {
                                   if (
@@ -3338,10 +3499,10 @@
                                     );
                                 })}
                             >
-                              Remove
+                              <Trash2 size={14} />
                             </button>{/if}
-                        </small>
-                      </div>{:else}<p>
+                        </div>
+                      </div>{:else}<p class="history-empty">
                         {within
                           ? "No messages match."
                           : mediaOnly
@@ -3349,22 +3510,33 @@
                             : "Start the conversation."}
                       </p>{/each}
                   </div>{/key}
-                {#if reply}<button onclick={() => (reply = "")}>
-                    Replying to {conversation
-                      .find((m) => m.id === reply)
-                      ?.body.slice(0, 32)} ×
-                  </button>{/if}
-                {#if file}<button onclick={() => (file = undefined)}>
-                    {#if photoUrl}<img
-                        class="attach-preview"
-                        src={photoUrl}
-                        alt="Attachment preview"
-                      />{/if}{file.name} ×
-                  </button>{/if}
-                {#if club?.locked && !leads(club)}<p class="soft">
+                {#if reply || file}<div class="composer-chips">
+                    {#if reply}<button
+                        class="composer-chip"
+                        onclick={() => (reply = "")}
+                      >
+                        <Reply size={14} /><span>
+                          Replying to {conversation
+                            .find((m) => m.id === reply)
+                            ?.body.slice(0, 48)}
+                        </span><X size={14} />
+                      </button>{/if}
+                    {#if file}<button
+                        class="composer-chip"
+                        onclick={() => (file = undefined)}
+                      >
+                        {#if photoUrl}<img
+                            class="attach-preview"
+                            src={photoUrl}
+                            alt="Attachment preview"
+                          />{/if}<span>{file.name}</span><X size={14} />
+                      </button>{/if}
+                  </div>{/if}
+                {#if club?.locked && !leads(club)}<p class="composer-locked">
                     Only admins can send messages in this room.
                   </p>
                 {:else if peer && own("block", peer)}<button
+                    class="soft unblock-btn"
                     onclick={() => run(() => act("block", peer))}
                   >
                     Unblock to message
@@ -3374,7 +3546,7 @@
                       class="attach"
                       title="Attach a PDF up to 3 MB or a photo when available"
                     >
-                      ＋<input
+                      <Plus size={20} /><input
                         aria-label={hive.demo
                           ? "Attach image"
                           : "Attach PDF or photo"}
@@ -3398,22 +3570,27 @@
                       oninput={signalTyping}
                       maxlength="1400"
                       onkeydown={(e) => {
-                        if (
-                          prefs.enter &&
-                          e.key === "Enter" &&
-                          !e.shiftKey &&
-                          !e.isComposing
-                        ) {
+                        if (prefs.enter && e.key === "Enter" && !e.shiftKey) {
                           e.preventDefault();
+                          if (e.isComposing || e.keyCode === 229) return;
                           run(send);
                         }
                       }}></textarea>
-                    <button class="primary" aria-label="Send" disabled={busy}>
-                      {busy ? "Sending…" : failed ? "Retry" : "Send"}
+                    <button
+                      type="submit"
+                      class="primary send-btn"
+                      aria-label="Send"
+                      disabled={busy}
+                    >
+                      <Send size={16} /><span>
+                        {busy ? "Sending…" : failed ? "Retry" : "Send"}
+                      </span>
                     </button>
                   </form>{/if}
               {:else}<div class="quiet">
-                  <MessageCircle size={42} />
+                  <span class="quiet-icon" aria-hidden="true">
+                    <MessageCircle size={36} />
+                  </span>
                   <h2>Pick a conversation</h2>
                   <p>Chat with a classmate or open a club room.</p>
                 </div>{/if}

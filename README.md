@@ -27,7 +27,7 @@ CamBuzz is a private community for each college. Students choose a campus, verif
 
 | Device | How to open CamBuzz |
 | --- | --- |
-| Android | Open [CamBuzz in Chrome](https://sturent-beta.vercel.app/). To keep a shortcut, use **Menu → Add to Home screen**. |
+| Android | Open [CamBuzz in Chrome](https://sturent-beta.vercel.app/). To keep a shortcut, use **Menu → Add to Home screen**. An [app package](docs/MOBILE.md) also exists and is being prepared for release. |
 | iPhone | Open [CamBuzz in Safari](https://sturent-beta.vercel.app/), tap **Share → Add to Home Screen → Add**. Enable **Open as Web App** if available. |
 | Desktop | [Use the web app](https://sturent-beta.vercel.app/). No installation needed. |
 

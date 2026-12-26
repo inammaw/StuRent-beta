@@ -1,5 +1,6 @@
 """Exercise email OTP with intercepted Supabase endpoints and no outbound email."""
 from playwright.sync_api import sync_playwright, expect
+from browser import chromium_executable
 import sys
 
 def check(browser, url):
@@ -73,6 +74,6 @@ def check(browser, url):
 
 if __name__ == '__main__':
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path='/usr/bin/chromium')
+        browser=pw.chromium.launch(executable_path=chromium_executable())
         check(browser,sys.argv[1])
         browser.close()

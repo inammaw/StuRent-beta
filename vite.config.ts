@@ -1,4 +1,5 @@
 import { sveltekit } from "@sveltejs/kit/vite";
+import type { Config } from "@sveltejs/kit/vite";
 import tailwind from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import nodeAdapter from "@sveltejs/adapter-node";
@@ -7,4 +8,47 @@ import vercelAdapter from "@sveltejs/adapter-vercel";
 // Vercel gets its native serverless output. Local builds keep the Node adapter
 // so `npm start` remains available for the preview and self-hosted deployments.
 const adapter = process.env.VERCEL ? vercelAdapter() : nodeAdapter();
-export default defineConfig({ plugins: [tailwind(), sveltekit({ adapter })] });
+
+// Hosts the app is allowed to talk to. These must match the project defaults in
+// src/lib/project.ts and the storage endpoint in src/lib/server/media.ts.
+const supabase =
+  process.env.VITE_SUPABASE_URL || "https://fflzxjtlrknrpyxndvfk.supabase.co";
+const b2 = process.env.B2_ENDPOINT || "https://s3.eu-central-003.backblazeb2.com";
+const realtime = supabase.replace(/^http/, "ws");
+
+// SvelteKit's own directive vocabulary: unquoted keywords (`self`, `none`) and
+// scheme hosts (`blob:`). Kit adds the CSP quotes around the keywords itself.
+type Directives = NonNullable<Config["csp"]>["directives"];
+type Source = NonNullable<NonNullable<Directives>["connect-src"]>[number];
+
+const connect = [supabase, realtime, b2] as Source[];
+
+export default defineConfig({
+  plugins: [
+    tailwind(),
+    sveltekit({
+      adapter,
+      csp: {
+        mode: "auto",
+        directives: {
+          "default-src": ["self"],
+          // Nonces are added automatically to SvelteKit's inline bootstrap and
+          // to the theme script in src/app.html.
+          "script-src": ["self"],
+          "style-src": ["self", "unsafe-inline"],
+          "img-src": ["self", "blob:", "data:", supabase as Source, b2 as Source],
+          "font-src": ["self"],
+          "connect-src": ["self", ...connect],
+          "worker-src": ["self"],
+          "manifest-src": ["self"],
+          // Documents download rather than render, and nothing embeds frames.
+          "object-src": ["none"],
+          "frame-src": ["none"],
+          "base-uri": ["self"],
+          "form-action": ["self"],
+          "frame-ancestors": ["none"],
+        },
+      },
+    }),
+  ],
+});

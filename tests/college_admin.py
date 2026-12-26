@@ -2,13 +2,14 @@
 import os
 import subprocess
 from playwright.sync_api import sync_playwright, expect
+from browser import chromium_executable
 
 url = 'http://127.0.0.1:3095'
 server = subprocess.Popen(['node','server.mjs'], env=dict(os.environ, PORT='3095',
     HOST='127.0.0.1',ORIGIN=url,STURENT_TEST_FIXTURES='0'))
 try:
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(executable_path='/usr/bin/chromium')
+        browser=pw.chromium.launch(executable_path=chromium_executable())
         for role in ('applicant','owner','campus'):
             page=browser.new_page(viewport={'width':360 if role!='campus' else 1180,'height':840},service_workers='block')
             page.set_default_timeout(10000)

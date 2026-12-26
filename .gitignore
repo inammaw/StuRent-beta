@@ -1,4 +1,5 @@
 *.sqlite*
+__pycache__/
 .env
 .env.*
 !.env.example
@@ -14,4 +15,8 @@ shared/
 *.mobileprovision
 *.p8
 *.apk
+*.aab
 *.ipa
+*.idsig
+.gradle/
+local.properties

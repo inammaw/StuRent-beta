@@ -45,6 +45,34 @@ function field(v: unknown, length: number) {
     reject("Check the form fields.");
   return v.trim();
 }
+function option(v: unknown, allowed: readonly string[]) {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v !== "string" || !allowed.includes(v))
+    reject("Check the form fields.");
+  return v;
+}
+function priceValue(v: unknown) {
+  if (v === undefined || v === null || v === "") return undefined;
+  if (typeof v !== "string") reject("Enter a valid non-negative price.");
+  const trimmed = v.trim();
+  if (!trimmed) return undefined;
+  if (
+    trimmed.length > 20 ||
+    !/^\d+(\.\d{1,2})?$/.test(trimmed) ||
+    !Number.isFinite(Number(trimmed))
+  )
+    reject("Enter a valid non-negative price.");
+  return trimmed;
+}
+function sameMinute(a: string, b?: string | null) {
+  const ta = Date.parse(a);
+  const tb = b ? Date.parse(b) : NaN;
+  return (
+    Number.isFinite(ta) &&
+    Number.isFinite(tb) &&
+    Math.floor(ta / 60000) === Math.floor(tb / 60000)
+  );
+}
 api.use(
   "*",
   bodyLimit({
@@ -365,7 +393,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   }
   const profile = await db
     .from("profiles")
-    .select("college_id,seen_at,campus_admin,details")
+    .select("college_id,seen_at,campus_admin,details,official,avatar_path")
     .eq("id", uid)
     .maybeSingle();
   check(profile.error);
@@ -387,24 +415,33 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       reject(e instanceof Error ? e.message : "Check the profile links.");
     }
     if (typeof b.roll === "string") fields.roll = b.roll.trim().slice(0, 40);
+    const display_name = field(b.name, 80);
+    if (JSON.stringify(details).length > 2800)
+      reject("Shorten your portfolio or profile links.");
+    const previousAvatar = profile.data.avatar_path;
     const avatar_path =
       b.image instanceof File && b.image.size
         ? await upload(db, b.image, folder + "/avatars")
         : undefined;
-    if (JSON.stringify(details).length > 2800)
-      reject("Shorten your portfolio or profile links.");
-    check(
-      (
-        await db
-          .from("profiles")
-          .update({
-            display_name: field(b.name, 80),
-            avatar_path,
-            details,
-          })
-          .eq("id", uid)
-      ).error,
-    );
+    const profileUpdate = await db
+      .from("profiles")
+      .update({
+        display_name,
+        avatar_path,
+        details,
+      })
+      .eq("id", uid);
+    if (profileUpdate.error) {
+      if (avatar_path)
+        await removeImage(db, avatar_path, folder + "/avatars").catch(() =>
+          console.warn("Avatar cleanup failed"),
+        );
+      check(profileUpdate.error);
+    }
+    if (avatar_path && previousAvatar && previousAvatar !== avatar_path)
+      await removeImage(db, previousAvatar, folder + "/avatars").catch(() =>
+        console.warn("Old avatar cleanup failed"),
+      );
     check(
       (await db.from("private_details").upsert({ profile_id: uid, fields }))
         .error,
@@ -421,24 +458,66 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         reject("Invalid board details.");
       }
     const starts_at = kind === "event" ? field(b.start, 40) : null;
-    if (starts_at && !(Date.parse(starts_at) > Date.now()))
-      reject("Choose a future time.");
+    if (starts_at && !Number.isFinite(Date.parse(starts_at)))
+      reject("Choose a valid date and time.");
     const gallery: Record<string, string> = {};
     let previousPhotos: string[] = [];
-    if (kind === "market" && b.edit) {
+    let previousCover: string | null = null;
+    let previousStart: string | null = null;
+    const editId = b.edit ? field(b.edit, 36) : null;
+    if (editId) {
       const old = await db
         .from("posts")
-        .select("info")
-        .eq("id", field(b.edit, 36))
+        .select("info,image_path,starts_at")
+        .eq("id", editId)
         .eq("author_id", uid)
         .eq("kind", kind)
         .single();
       check(old.error);
-      previousPhotos = extraPaths(old.data?.info);
-      for (const key of ["photo2", "photo3"])
-        if (old.data?.info?.[key] && !b["remove" + key])
-          gallery[key] = old.data.info[key];
+      previousCover = old.data?.image_path || null;
+      previousStart = old.data?.starts_at || null;
+      if (kind === "market") {
+        previousPhotos = extraPaths(old.data?.info);
+        for (const key of ["photo2", "photo3"])
+          if (old.data?.info?.[key] && !b["remove" + key])
+            gallery[key] = old.data.info[key];
+      }
     }
+    if (
+      starts_at &&
+      !(Date.parse(starts_at) > Date.now()) &&
+      !(editId && sameMinute(starts_at, previousStart))
+    )
+      reject("Choose a future time.");
+    let endAt: string | undefined;
+    if (kind === "event" && b.end) {
+      const rawEnd = field(b.end, 40);
+      const parsedEnd = Date.parse(rawEnd);
+      if (
+        !Number.isFinite(parsedEnd) ||
+        !starts_at ||
+        parsedEnd <= Date.parse(starts_at)
+      )
+        reject("End must follow start.");
+      endAt = new Date(parsedEnd).toISOString();
+    }
+    const status =
+      kind === "market"
+        ? option(b.status, ["Available", "Reserved", "Sold"])
+        : kind === "event"
+          ? option(b.status, ["Scheduled", "Cancelled"])
+          : undefined;
+    const pinned =
+      kind === "hive" &&
+      profile.data.official &&
+      (b.pinned === "on" || b.pinned === "true" || b.pinned === "1")
+        ? "on"
+        : undefined;
+    const rawMarketCategory =
+      kind === "market" && typeof b.marketCategory === "string"
+        ? b.marketCategory.trim()
+        : "";
+    if (rawMarketCategory.length > 40) reject("Check the form fields.");
     const row = {
       kind,
       info: {
@@ -448,13 +527,23 @@ api.on(["GET", "POST"], "/:action", async (c) => {
             .filter((k) => b[k])
             .map((k) => [k, safeLink(field(b[k], 300))]),
         ),
-        organiser: b.organiser ? field(b.organiser, 36) : undefined,
-        listingType: b.listingType,
-        marketCategory: b.marketCategory,
-        price: b.price,
-        condition: b.condition,
-        status: b.status,
-        access: b.access,
+        organiser:
+          kind === "event" && b.organiser ? field(b.organiser, 36) : undefined,
+        listingType:
+          kind === "market"
+            ? option(b.listingType, ["Selling", "Renting", "Service", "Wanted"])
+            : undefined,
+        marketCategory: rawMarketCategory || undefined,
+        price: kind === "market" ? priceValue(b.price) : undefined,
+        condition:
+          kind === "market"
+            ? option(b.condition, ["New", "Good", "Worn", "Service"])
+            : undefined,
+        status,
+        access:
+          kind === "club"
+            ? option(b.access, ["Open", "Approval", "Closed"])
+            : undefined,
         meeting:
           kind === "club" &&
           typeof b.meeting === "string" &&
@@ -462,11 +551,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
             ? new Date(b.meeting).toISOString()
             : undefined,
         cancelledAt:
-          kind === "event" && b.status === "Cancelled"
+          kind === "event" && status === "Cancelled"
             ? new Date().toISOString()
             : undefined,
-        end: b.end,
-        pinned: b.pinned,
+        end: endAt,
+        pinned,
       },
       author_id: uid,
       college_id,
@@ -477,6 +566,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       starts_at,
     };
     const saved: string[] = [];
+    let replacedCover = false;
     async function storePhoto(file: File) {
       const key = await upload(db, file, folder);
       saved.push(key);
@@ -501,18 +591,17 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           : String(
               [0, 1, 4, 5, 8, 9].includes(Number(b.pic)) ? Number(b.pic) : 5,
             );
+      replacedCover =
+        !!editId && ((b.image instanceof File && b.image.size > 0) || !!b.coverChanged);
       const { author_id, kind: section, college_id: campus, ...editable } = row;
-      const result = b.edit
+      const result = editId
         ? await db
             .from("posts")
             .update({
               ...editable,
-              image_path:
-                (b.image instanceof File && b.image.size) || b.coverChanged
-                  ? image_path
-                  : undefined,
+              image_path: replacedCover ? image_path : undefined,
             })
-            .eq("id", field(b.edit, 36))
+            .eq("id", editId)
             .eq("author_id", uid)
             .eq("kind", kind)
             .select("id")
@@ -525,6 +614,10 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       );
       throw error;
     }
+    if (replacedCover && previousCover && !/^\d+$/.test(previousCover))
+      await removeImage(db, previousCover, folder).catch(() =>
+        console.warn("Old post cover cleanup failed"),
+      );
     await Promise.allSettled(
       previousPhotos
         .filter((path) => !Object.values(gallery).includes(path))
@@ -607,7 +700,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       })
       .select("id");
     if (sent.error) {
-      if (attachment && sent.status >= 400 && sent.status < 500)
+      if (attachment && sent.status >= 400 && sent.status < 600)
         await (
           attachment.endsWith(".pdf")
             ? docs.remove([attachment])

@@ -5,6 +5,9 @@ import time
 import urllib.request
 from playwright.sync_api import sync_playwright, expect
 
+_CHROMIUM = os.getenv("CHROMIUM_EXECUTABLE") or (
+    '/usr/bin/chromium' if os.path.exists('/usr/bin/chromium') else None)
+
 url = 'http://127.0.0.1:3062'
 env = dict(os.environ, PORT='3062', HOST='127.0.0.1', ORIGIN=url, STURENT_TEST_FIXTURES='1')
 server = subprocess.Popen(['node', 'server.mjs'], env=env)
@@ -18,7 +21,7 @@ try:
         except OSError:
             time.sleep(.1)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/chromium')
+        browser = pw.chromium.launch(executable_path=_CHROMIUM)
         for width in (1280, 390, 360):
             page = browser.new_page(viewport={'width':width,'height':860},
                                     reduced_motion='reduce' if width==360 else 'no-preference')
@@ -188,7 +191,7 @@ try:
             page.get_by_label('Search messages').fill('Indie')
             click('Close search')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
-            click('Reply')
+            click('Reply to message')
             page.get_by_label('Message',exact=True).fill('Yes!')
             click('Send')
             expect(page.locator('#history')).to_contain_text('Yes!')

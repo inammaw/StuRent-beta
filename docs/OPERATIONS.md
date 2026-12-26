@@ -42,9 +42,13 @@ Set the site root and the password recovery redirect ending in /?recover=1 in Su
 
 ## Tests
 
-Run `npm test` with Python Playwright and `/usr/bin/chromium` installed. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089, 3093, 3095 and 3096 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, a mobile marketplace exchange, college requests, registration selection and annual appointments.
+Run `npm test` with Python Playwright installed; the browser tests use Playwright's own Chromium, or `/usr/bin/chromium` on CI, or a path you set in `CHROMIUM_EXECUTABLE`. Keep loopback ports 3062, 3066, 3068, 3071, 3072, 3084, 3085, 3089, 3093, 3095 and 3096 available. The suite includes simulated campus pagination, startup with storage blocked, recovery after a successful message send followed by a refresh failure, a mobile marketplace exchange, college requests, registration selection and annual appointments.
 
 Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
+
+## Android package
+
+`mobile/android` builds the Trusted Web Activity with `npx -y @bubblewrap/cli@1.23.0 build`; it needs a JDK, an Android SDK with `build-tools;36.1.0`, and the signing key referenced by `twa-manifest.json`. Signing keys stay outside the repository and are never committed. Publishing a release requires the APK's signing fingerprint to be listed in `static/.well-known/assetlinks.json` and deployed to the site first — otherwise the app opens with Chrome's address bar. See the Android guide for the full procedure and the key-backup warning.
 
 ## Assets
 
