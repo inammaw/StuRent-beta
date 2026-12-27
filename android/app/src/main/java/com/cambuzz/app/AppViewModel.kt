@@ -16,6 +16,7 @@ import com.cambuzz.app.data.AppState
 import com.cambuzz.app.data.Entry
 import com.cambuzz.app.data.ImageUtil
 import com.cambuzz.app.data.MarketRequest
+import com.cambuzz.app.data.Message
 import com.cambuzz.app.data.Post
 import com.cambuzz.app.data.UploadFile
 import com.cambuzz.app.data.arr
@@ -124,6 +125,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     private var refreshJob: Job? = null
     private var entriesJob: Job? = null
+    private var threadSyncing = false
 
     init {
         start()
@@ -819,7 +821,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) {
                 api.apiMultipart("message", fields, if (attach != null) mapOf("image" to attach) else emptyMap())
             }
-            afterSave()
+            // Show the sent message at once with the small thread read.
+            runCatching { syncThread(peer, room) }
             onDone()
         }
     }
@@ -841,7 +844,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 file.delete()
             } catch (_: Exception) {
             }
-            afterSave()
+            runCatching { syncThread(peer, room) }
             onDone()
         }
     }
@@ -862,14 +865,70 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun inThread(m: Message, peer: String?, room: String?): Boolean =
+        if (room != null) m.club == room
+        else if (peer != null) m.club == null && (m.sender == peer || m.recipient == peer)
+        else false
+
+    /**
+     * Loads only the latest messages of the open chat. The small read keeps messages,
+     * the seen ticks and new incoming messages fresh without a full campus reload.
+     */
+    suspend fun syncThread(peer: String?, room: String?) {
+        if (peer == null && room == null) return
+        if (threadSyncing) return
+        val current = state ?: return
+        threadSyncing = true
+        try {
+            val fresh = withContext(Dispatchers.IO) { api.loadThread(peer, room) }
+            val live = state ?: return
+            if (live.me != current.me) return
+            val fetched = fresh.map { it.id }.toSet()
+            val oldest = fresh.minOfOrNull { it.time } ?: Long.MAX_VALUE
+            val others = live.messages.filter { m -> !inThread(m, peer, room) }
+            val older = live.messages.filter { m ->
+                inThread(m, peer, room) && m.id !in fetched && m.time <= oldest
+            }
+            val merged = (others + older + fresh).sortedWith(compareBy({ it.time }, { it.id }))
+            val unread = peer != null && merged.any { it.sender == peer && it.recipient == live.me && !it.seen }
+            val shown = if (unread) {
+                merged.map { if (it.sender == peer && it.recipient == live.me) it.copy(seen = true) else it }
+            } else merged
+            state = live.copy(messages = shown)
+            // A message that arrives in the open private chat is read at once.
+            if (unread) {
+                runCatching { withContext(Dispatchers.IO) { api.apiPost("read", JSONObject().put("peer", peer)) } }
+            }
+        } finally {
+            threadSyncing = false
+        }
+    }
+
+    /** Quiet background thread sync. Errors are ignored; the next tick tries again. */
+    fun pollThread(peer: String?, room: String?) {
+        if (peer == null && room == null) return
+        viewModelScope.launch {
+            try {
+                syncThread(peer, room)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun markRead(peer: String) {
         viewModelScope.launch {
             try {
                 val current = state ?: return@launch
                 val hasUnread = current.messages.any { it.sender == peer && it.recipient == current.me && !it.seen }
                 if (!hasUnread) return@launch
+                state = current.copy(messages = current.messages.map {
+                    if (it.sender == peer && it.recipient == current.me) it.copy(seen = true) else it
+                })
                 withContext(Dispatchers.IO) { api.apiPost("read", JSONObject().put("peer", peer)) }
-                afterSave()
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
             }
         }
@@ -978,7 +1037,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             fields["announcement"] = h
             fields["body"] = b
             withContext(Dispatchers.IO) { api.apiMultipart("message", fields) }
-            afterSave()
+            runCatching { syncThread(null, clubId) }
             onDone()
         }
     }

@@ -73,6 +73,33 @@ function sameMinute(a: string, b?: string | null) {
     Math.floor(ta / 60000) === Math.floor(tb / 60000)
   );
 }
+async function shapeMessage(m: Record<string, string>, college_id: string) {
+  return {
+    reply: m.reply,
+    audio:
+      m.attachment?.startsWith(m.sender_id + "/") &&
+      /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.m4a$/.test(m.attachment)
+        ? m.attachment
+        : undefined,
+    document:
+      m.attachment?.startsWith(m.sender_id + "/") &&
+      /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.pdf$/.test(m.attachment)
+        ? m.attachment
+        : undefined,
+    image: await readImage(
+      m.attachment,
+      college_id + "/" + m.sender_id + "/chat",
+    ),
+    id: m.id,
+    sender: m.sender_id,
+    announcement: m.announcement,
+    recipient: m.recipient_id,
+    club: m.club_id,
+    time: Date.parse(m.created_at),
+    body: m.body,
+    seen: !!m.seen_at,
+  };
+}
 api.use(
   "*",
   bodyLimit({
@@ -108,7 +135,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
   const uid = user.id;
   const action = c.req.param("action");
   const writing = c.req.method === "POST";
-  if (!writing && action !== "state") reject("Unknown action", 404);
+  if (!writing && action !== "state" && action !== "thread")
+    reject("Unknown action", 404);
   const b: Record<string, unknown> = writing
     ? ["post", "profile", "message", "enroll"].includes(action)
       ? Object.fromEntries(await c.req.formData())
@@ -359,31 +387,7 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       messages: await Promise.all(
         (messages.data || [])
           .reverse()
-          .map(async (m: Record<string, string>) => ({
-            reply: m.reply,
-            audio:
-              m.attachment?.startsWith(m.sender_id + "/") &&
-              /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.m4a$/.test(m.attachment)
-                ? m.attachment
-                : undefined,
-            document:
-              m.attachment?.startsWith(m.sender_id + "/") &&
-              /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.pdf$/.test(m.attachment)
-                ? m.attachment
-                : undefined,
-            image: await readImage(
-              m.attachment,
-              college_id + "/" + m.sender_id + "/chat",
-            ),
-            id: m.id,
-            sender: m.sender_id,
-            announcement: m.announcement,
-            recipient: m.recipient_id,
-            club: m.club_id,
-            time: Date.parse(m.created_at),
-            body: m.body,
-            seen: !!m.seen_at,
-          })),
+          .map((m: Record<string, string>) => shapeMessage(m, college_id)),
       ),
       marks: marks.flatMap((result, i) =>
         (result.data || []).map((m) => ({
@@ -393,6 +397,40 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           role: m.role,
           time: Date.parse(m.created_at || m.joined_at),
         })),
+      ),
+    });
+  }
+  if (action === "thread") {
+    // Small live read for one open chat: latest messages of that thread only.
+    const peer = c.req.query("peer") || "";
+    const room = c.req.query("room") || "";
+    const uuid = /^[a-f0-9-]{36}$/;
+    if ((!peer && !room) || (room ? !uuid.test(room) : !uuid.test(peer)))
+      reject("Choose a conversation.");
+    const owner = await db
+      .from("profiles")
+      .select("college_id")
+      .eq("id", uid)
+      .maybeSingle();
+    check(owner.error);
+    if (!owner.data) reject("Campus approval required.", 403);
+    const campus = owner.data.college_id;
+    const rows = await db
+      .rpc("chat_window", { active_thread: room || peer, depth: 60 })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(0, 200);
+    check(rows.error);
+    const list = (rows.data || [])
+      .filter((m: Record<string, string>) =>
+        room
+          ? m.club_id === room
+          : !m.club_id && (m.sender_id === peer || m.recipient_id === peer),
+      )
+      .reverse();
+    return c.json({
+      messages: await Promise.all(
+        list.map((m: Record<string, string>) => shapeMessage(m, campus)),
       ),
     });
   }

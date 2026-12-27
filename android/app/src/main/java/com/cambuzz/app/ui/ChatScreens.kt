@@ -343,6 +343,14 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
     val visible = filtered.takeLast(limit)
     val ids = visible.map { it.id }
     LaunchedEffect(ids.joinToString(",")) { vm.loadReactions(ids) }
+    // Live thread: a small read every 2 seconds updates messages, seen ticks and read marks.
+    LaunchedEffect(peer, room) {
+        if (vm.foreground) vm.pollThread(peer, room)
+        while (true) {
+            delay(2_000)
+            if (vm.foreground) vm.pollThread(peer, room)
+        }
+    }
 
     var draft by remember(peer, room) { mutableStateOf("") }
     var replyTo by remember(peer, room) { mutableStateOf<String?>(null) }

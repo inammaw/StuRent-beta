@@ -379,6 +379,24 @@ class ApiClient(context: Context) {
         return mergePages(pages)
     }
 
+    /** Loads only the latest messages of one chat thread. Small request for live chat updates. */
+    fun loadThread(peer: String? = null, room: String? = null): List<Message> {
+        refreshIfNeeded()
+        val q = if (room != null) "?room=" + URLEncoder.encode(room, "UTF-8")
+                else "?peer=" + URLEncoder.encode(peer ?: "", "UTF-8")
+        val req = Request.Builder()
+            .url("$API_BASE/api/thread$q")
+            .header("Authorization", "Bearer $accessToken")
+            .header("apikey", SUPABASE_KEY)
+            .get()
+            .build()
+        val text = exec(req)
+        val arr = JSONObject(text).arr("messages")
+        val out = mutableListOf<Message>()
+        for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { out.add(parseMessage(it)) }
+        return out
+    }
+
     fun apiGet(action: String): JSONObject {
         refreshIfNeeded()
         val req = Request.Builder()

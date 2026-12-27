@@ -3,3 +3,5 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+# Tink (used by security-crypto) references errorprone annotations that are not packaged.
+-dontwarn com.google.errorprone.annotations.**
