@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -428,12 +429,13 @@ private fun ProfileAvatar(person: Person, size: Dp, modifier: Modifier = Modifie
     if (!person.avatar.isNullOrEmpty()) {
         AsyncImage(model = person.avatar, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier.size(size).clip(CircleShape))
     } else {
-        Box(modifier.size(size).clip(CircleShape).background(Color(0xFFE7DCFF)), contentAlignment = Alignment.Center) {
+        val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+        Box(modifier.size(size).clip(CircleShape).background(if (dark) Color(0xFF3B2F52) else Color(0xFFE7DCFF)), contentAlignment = Alignment.Center) {
             Text(
                 person.name.firstOrNull()?.uppercase() ?: "?",
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
-                color = Ink,
+                color = if (dark) Color(0xFFD8C2FF) else Ink,
             )
         }
     }

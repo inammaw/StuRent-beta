@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -139,7 +140,7 @@ fun PostCard(vm: AppViewModel, post: Post, compact: Boolean = false) {
                             if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                             null,
                             Modifier.size(18.dp),
-                            tint = if (liked) Color(0xFFCC4629) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (liked) if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF8A6B) else Color(0xFFCC4629) else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.width(6.dp))
                         Text("$likeCount")

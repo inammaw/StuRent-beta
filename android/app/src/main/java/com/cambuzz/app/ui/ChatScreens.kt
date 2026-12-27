@@ -86,6 +86,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -625,7 +626,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                             Surface(
                                 shape = CircleShape,
                                 color = if (armed) YellowSoft else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, if (armed) Color(0xFFE6B822) else MaterialTheme.colorScheme.outlineVariant),
+                                border = BorderStroke(1.dp, if (armed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.align(Alignment.CenterStart).size(30.dp)
                                     .graphicsLayer {
                                         val progress = (dragX / swipeArm).coerceIn(0f, 1f)
@@ -654,6 +655,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                 )
                                 val textColor = if (mine) Ink else MaterialTheme.colorScheme.onSurface
                                 val stampColor = if (mine) Ink.copy(alpha = 0.62f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                val night = MaterialTheme.colorScheme.background.luminance() < 0.5f
                                 Surface(
                                     shape = bubbleShape,
                                     color = if (mine) YellowSoft else MaterialTheme.colorScheme.surface,
@@ -700,7 +702,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                             ) {
                                                 Row(Modifier.heightIn(min = 28.dp)) {
-                                                    Box(Modifier.width(3.dp).heightIn(min = 28.dp).background(if (mine) Color(0xFFA07C00) else QuoteYellow))
+                                                    Box(Modifier.width(3.dp).heightIn(min = 28.dp).background(if (mine) Color(0xFFA07C00) else if (night) Color(0xFFE6B822) else QuoteYellow))
                                                     Text(
                                                         quoted,
                                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
@@ -800,7 +802,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                                     data = mapOf("message" to m.id, "text" to m.body.take(600)),
                                                 )
                                             )
-                                        }) { Icon(if (savedMsg != null) Icons.Default.Star else Icons.Default.StarBorder, "Star", Modifier.size(16.dp), tint = if (savedMsg != null) Color(0xFF9E6B00) else MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        }) { Icon(if (savedMsg != null) Icons.Default.Star else Icons.Default.StarBorder, "Star", Modifier.size(16.dp), tint = if (savedMsg != null) if (night) Color(0xFFFFD970) else Color(0xFF9E6B00) else MaterialTheme.colorScheme.onSurfaceVariant) }
                                         if (!mine) {
                                             MessageActionIcon("Report", onClick = {
                                                 vm.act("report", m.sender, room, "Reported message")

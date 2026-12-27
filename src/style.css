@@ -19,6 +19,7 @@
   --tile-hi: #fff5cc;
   --tile-label: #645c48;
   --tile-hi-label: #645c48;
+  --danger: #972715;
 }
 body {
   margin: 0;
@@ -2897,6 +2898,7 @@ label.image-pick {
   --tile-hi: #3d341c;
   --tile-label: #d5cfbe;
   --tile-hi-label: #f6df96;
+  --danger: #ff8f7a;
 }
 .night body {
   background: #191917;
@@ -2948,6 +2950,7 @@ label.image-pick {
   :where(
     .hero,
     .clubcover,
+    .identity,
     .desk-shortcuts button:first-child,
     .threads b,
     .group-label small,
@@ -3127,7 +3130,13 @@ label.image-pick {
   color: #382b04;
 }
 .night .identity a {
-  color: #ffe272;
+  color: #382b04;
+}
+.night .pref i {
+  background: #5a574c;
+}
+.night .quiet-icon {
+  color: #ffd970;
 }
 .night .desk-shortcuts button:first-child {
   background: #e6c656;

@@ -180,7 +180,7 @@ private fun AuthArt() {
 
 @Composable
 private fun AuthErrorBox(text: String) {
-    Surface(color = Color(0xFFFFEFE8), contentColor = Color(0xFFAB3218), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Text(text, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }

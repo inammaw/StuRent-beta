@@ -250,7 +250,7 @@
     line-height: 1.3;
   }
   .problem {
-    color: #972715;
+    color: var(--danger, #972715);
     padding: 0 5% 20px;
   }
   @media (max-width: 540px) {
