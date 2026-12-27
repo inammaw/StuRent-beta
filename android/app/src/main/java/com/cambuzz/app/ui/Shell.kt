@@ -1,6 +1,14 @@
 package com.cambuzz.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -69,6 +77,22 @@ import com.cambuzz.app.Route
 @Composable
 fun CamBuzzRoot(vm: AppViewModel) {
     val owner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        vm.onNotificationPermission(granted)
+    }
+    LaunchedEffect(vm.phase, vm.notificationsAsked) {
+        if (vm.phase == "main" && !vm.notificationsAsked) {
+            vm.markNotificationsAsked()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                vm.startAlertServiceIfNeeded()
+            }
+        }
+    }
     DisposableEffect(owner, vm) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

@@ -17,6 +17,7 @@ import com.cambuzz.app.data.Entry
 import com.cambuzz.app.data.ImageUtil
 import com.cambuzz.app.data.MarketRequest
 import com.cambuzz.app.data.Message
+import com.cambuzz.app.data.NotifyCenter
 import com.cambuzz.app.data.Post
 import com.cambuzz.app.data.UploadFile
 import com.cambuzz.app.data.arr
@@ -56,6 +57,7 @@ sealed interface Route {
 
 data class Reaction(val message: String, val student: String, val emoji: String)
 data class PollVote(val student: String, val choice: String)
+private data class AlertTarget(val nav: String, val peer: String?, val room: String?, val post: String?)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     val api = ApiClient(app)
@@ -115,6 +117,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var feedTab by mutableStateOf("Latest")
     var seenIntro by mutableStateOf(prefs.getBoolean("seenIntro", false))
         private set
+    var notificationsOn by mutableStateOf(prefs.getBoolean("notifications", true))
+        private set
+    var notificationsAsked by mutableStateOf(prefs.getBoolean("notificationsAsked", false))
+        private set
+    private var pendingAlert: AlertTarget? = null
 
     // ---------- Private study entries and live helpers ----------
     var entries by mutableStateOf<List<Entry>>(emptyList())
@@ -239,6 +246,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onForeground() {
         foreground = true
+        startAlertServiceIfNeeded()
         if (phase == "main" && api.signedIn && !busy && !refreshing) {
             viewModelScope.launch {
                 try {
@@ -253,6 +261,78 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onBackground() {
         foreground = false
+    }
+
+    // ---------- Phone notifications ----------
+    fun markNotificationsAsked() {
+        notificationsAsked = true
+        prefs.edit().putBoolean("notificationsAsked", true).apply()
+    }
+
+    fun onNotificationPermission(granted: Boolean) {
+        if (granted) {
+            notificationsOn = true
+            prefs.edit().putBoolean("notifications", true).apply()
+            startAlertServiceIfNeeded()
+        } else {
+            notice = "Notifications are off. Turn them on in phone settings for CamBuzz."
+        }
+    }
+
+    fun setNotificationsEnabled(on: Boolean) {
+        notificationsOn = on
+        prefs.edit().putBoolean("notifications", on).apply()
+        val ctx = getApplication<Application>()
+        if (!on) {
+            AlertService.stop(ctx)
+            return
+        }
+        if (!NotifyCenter.allowed(ctx)) {
+            notice = "Allow notifications for CamBuzz in phone settings."
+            return
+        }
+        startAlertServiceIfNeeded()
+    }
+
+    fun startAlertServiceIfNeeded() {
+        val ctx = getApplication<Application>()
+        if (!api.signedIn || phase != "main" || !notificationsOn || !NotifyCenter.allowed(ctx)) return
+        AlertService.start(ctx)
+    }
+
+    /** Opens the chat or post that the tapped notification points to. */
+    fun handleNotificationIntent(nav: String, peer: String?, room: String?, post: String?) {
+        pendingAlert = AlertTarget(nav, peer, room, post)
+        applyPendingAlert()
+    }
+
+    private fun applyPendingAlert() {
+        val a = pendingAlert ?: return
+        if (phase != "main") return
+        val s = state ?: return
+        pendingAlert = null
+        when (a.nav) {
+            "dm" -> if (a.peer != null && s.people.any { it.id == a.peer }) openChat(peer = a.peer) else go(Route.Alerts)
+            "room" -> if (a.room != null) openChat(room = a.room) else go(Route.Alerts)
+            "post" -> {
+                val p = s.posts.firstOrNull { it.id == a.post }
+                if (p != null) openPost(p) else go(Route.Alerts)
+            }
+            else -> go(Route.Alerts)
+        }
+    }
+
+    private fun notifyFromState(s: AppState) {
+        val ctx = getApplication<Application>()
+        val visible = foreground
+        val chat = route as? Route.Chat
+        val leadMinutes = lead
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                NotifyCenter.process(ctx, s, leadMinutes, visible, chat?.peer, chat?.room)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     fun retryConnect() {
@@ -345,6 +425,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             state = null
             phase = "registration"
             refreshJob?.cancel()
+            AlertService.stop(getApplication())
         } else {
             admission = null
             state = next
@@ -358,6 +439,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             loadEntries()
             startAutoRefresh()
             checkPlatformAccess()
+            notifyFromState(next)
+            startAlertServiceIfNeeded()
+            applyPendingAlert()
         }
     }
 
@@ -425,11 +509,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 admission = next.admission
                 state = null
                 phase = "registration"
+                AlertService.stop(getApplication())
             } else {
                 if (state != null && next.me != state?.me) tab("Hive")
                 state = next
                 syncWarning = null
                 if (route == Route.Admin && !next.admin) tab("Hive")
+                notifyFromState(next)
+                applyPendingAlert()
             }
         } finally {
             refreshing = false
@@ -619,6 +706,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 stack = emptyList()
                 route = Route.Tab("Hive")
                 resetChat()
+                AlertService.stop(getApplication())
+                NotifyCenter.reset(getApplication())
+                pendingAlert = null
                 phase = "welcome"
             }
         }
@@ -637,6 +727,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stack = emptyList()
             route = Route.Tab("Hive")
             resetChat()
+            AlertService.stop(getApplication())
+            NotifyCenter.reset(getApplication())
+            pendingAlert = null
             busy = false
             phase = "welcome"
         }
@@ -895,6 +988,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 merged.map { if (it.sender == peer && it.recipient == live.me) it.copy(seen = true) else it }
             } else merged
             state = live.copy(messages = shown)
+            notifyFromState(state ?: live)
             // A message that arrives in the open private chat is read at once.
             if (unread) {
                 runCatching { withContext(Dispatchers.IO) { api.apiPost("read", JSONObject().put("peer", peer)) } }
@@ -1188,6 +1282,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stack = emptyList()
             route = Route.Tab("Hive")
             resetChat()
+            AlertService.stop(getApplication())
+            NotifyCenter.reset(getApplication())
+            pendingAlert = null
             phase = "welcome"
             onDone()
         }

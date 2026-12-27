@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleAuthIntent(intent)
+        handleNotificationIntent(intent)
         setContent { CamBuzzRoot(vm) }
     }
 
@@ -22,6 +23,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val nav = intent?.getStringExtra("alert_nav") ?: return
+        vm.handleNotificationIntent(
+            nav,
+            intent.getStringExtra("alert_peer"),
+            intent.getStringExtra("alert_room"),
+            intent.getStringExtra("alert_post"),
+        )
+        intent.removeExtra("alert_nav")
     }
 
     private fun handleAuthIntent(intent: Intent?) {

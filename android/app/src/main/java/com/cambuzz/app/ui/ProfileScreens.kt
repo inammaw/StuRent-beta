@@ -1,6 +1,10 @@
 package com.cambuzz.app.ui
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -685,11 +689,34 @@ fun SettingsScreen(vm: AppViewModel) {
     val context = LocalContext.current
     var showDelete by remember { mutableStateOf(false) }
     val me = state.person(state.me)
+    val notifyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> vm.onNotificationPermission(granted) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Signed in as ${vm.api.email ?: "your account"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         SelectField("Appearance", vm.theme, listOf("System" to "System", "Light" to "Light", "Dark" to "Dark"), { vm.changeTheme(it) }, Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
+        SoftButton(
+            if (vm.notificationsOn) "Message notifications: On" else "Message notifications: Off",
+            onClick = {
+                if (vm.notificationsOn) {
+                    vm.setNotificationsEnabled(false)
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    vm.setNotificationsEnabled(true)
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "Get phone alerts for messages, posts, clubs, events and requests, even when the app is closed.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+        )
+        Spacer(Modifier.height(6.dp))
         SelectField(
             "Event reminder time",
             vm.lead.toString(),

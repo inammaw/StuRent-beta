@@ -23,6 +23,7 @@ marketplace listings, messages and stored images.
 - Club pages with join or approval, announcements, leaders, members and club chat
 - Marketplace buy, wanted, sell and requests views with photo galleries, offers and decisions
 - Direct and group chat with replies, photos, PDF attachments, reactions, stars, pinning, archive, mute, block, report, message search and shared-photo filter
+- Phone notifications for direct messages, group messages, new posts, comments, RSVPs, joins, market requests, cancelled events and event reminders. A small background service checks for new items every 15 seconds while notifications are on.
 - Profiles with details tiles, labelled profile links, classmate preview, portfolio fields, profile editing and photo upload
 - Campus admin console and main administrator console, opened from your own profile
 - Campus Desk: timetable, tasks, attendance forecast, SGPA and CGPA, saved searches, starred messages
@@ -71,7 +72,7 @@ part of the app code.
 
 ## Not included yet
 
-- Web Push notifications and typing indicators from other devices
+- Typing indicators from other devices
 - QR code image on the event pass (the pass card is shown)
 
 ## Configure
