@@ -1,0 +1,35 @@
+name: CamBuzz
+options:
+  bundleIdPrefix: com.cambuzz
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+targets:
+  CamBuzz:
+    type: application
+    platform: iOS
+    sources:
+      - path: CamBuzz
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.cambuzz.app
+        PRODUCT_NAME: CamBuzz
+        INFOPLIST_FILE: CamBuzz/Info.plist
+        MARKETING_VERSION: "1.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+schemes:
+  CamBuzz:
+    build:
+      targets:
+        CamBuzz: all
+    run:
+      config: Debug

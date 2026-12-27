@@ -20,3 +20,11 @@ shared/
 *.idsig
 .gradle/
 local.properties
+
+# iOS build output
+ios/build/
+ios/out/
+ios/CamBuzz.xcodeproj/
+ios/CamBuzz.xcodeproj/project.xcworkspace/xcuserdata/
+xcuserdata/
+*.xcuserstate
