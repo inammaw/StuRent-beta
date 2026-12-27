@@ -28,6 +28,10 @@ export default defineConfig({
     tailwind(),
     sveltekit({
       adapter,
+      // The native Android and iOS apps post multipart data with a Bearer token
+      // and no browser Origin. Every /api write already checks that token, so
+      // the browser-only origin check is not needed here.
+      csrf: { trustedOrigins: ["*"] },
       csp: {
         mode: "auto",
         directives: {
