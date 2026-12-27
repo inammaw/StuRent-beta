@@ -96,6 +96,10 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Release build
 
+Version 1.0.0 is published on GitHub:
+[CamBuzz-1.0.0.apk](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-1.0.0.apk).
+See all releases on the [releases page](https://github.com/inammaw/StuRent-beta/releases).
+
 The release build is minified and resource-shrunk. It is signed with the
 release key when `android/keystore.properties` exists. That file is not
 committed. It holds:
@@ -117,6 +121,8 @@ cd android
 ```
 
 The signed APK is written to `app/build/outputs/apk/release/app-release.apk`.
+Copy it to `CamBuzz-<version>.apk`, then attach it to a new GitHub release.
+Increase `versionCode` for every new release.
 
 Open the `android` folder in Android Studio to run it on a device or emulator.
 `local.properties` is created locally and is not committed. Set `sdk.dir` there,
