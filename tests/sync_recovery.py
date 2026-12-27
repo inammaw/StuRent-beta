@@ -75,7 +75,7 @@ try:
         page.locator("dialog button.primary").click()
         click("Messages")
         page.locator(".thread").filter(has_text="Lee").click()
-        message=page.get_by_label("Message",exact=True)
+        message=page.get_by_role("textbox",name="Message",exact=True)
         message.fill("On my way")
         click("Send")
         expect(page.locator(".sync-warning")).to_be_visible()
