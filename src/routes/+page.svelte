@@ -856,8 +856,6 @@
       marketMode = tabStore.getItem("market." + hive.me) || "Buy";
     if ((peer || room) && hive)
       drafts.set(hive.me + "/" + (peer || room), draft);
-    typingPeer = "";
-    lastSignal = 0;
     messageLimit = 60;
     historyDepth = 60;
     previewProfile = false;
@@ -1141,22 +1139,6 @@
       );
     }, 350);
   }
-  let typingPeer = $state("");
-  let typingTimeout: ReturnType<typeof setTimeout>;
-  let lastSignal = 0;
-  function signalTyping(e: Event) {
-    if (
-      !peer ||
-      !hive ||
-      hive.demo ||
-      offline ||
-      !(e.target as HTMLTextAreaElement).value.trim() ||
-      Date.now() - lastSignal < 2500
-    )
-      return;
-    lastSignal = Date.now();
-    void client.rpc("signal_typing", { peer }).then(() => {});
-  }
   async function connect() {
     dialog.close();
     go("Hive");
@@ -1170,17 +1152,8 @@
     if (!channel) {
       channel = client
         .channel("hive")
-        .on("postgres_changes", { event: "*", schema: "public" }, (event) => {
-          if (event.table !== "chat_typing") {
-            scheduleRefresh();
-            return;
-          }
-          const row = event.new as { sender?: string; recipient?: string };
-          if (peer && row.recipient === hive?.me && row.sender === peer) {
-            typingPeer = peer;
-            clearTimeout(typingTimeout);
-            typingTimeout = setTimeout(() => (typingPeer = ""), 4500);
-          }
+        .on("postgres_changes", { event: "*", schema: "public" }, () => {
+          scheduleRefresh();
         })
         .subscribe();
     }
@@ -1488,7 +1461,6 @@
       unsubscribe();
       clearInterval(timer);
       clearInterval(timerClock);
-      clearTimeout(typingTimeout);
       viewport?.removeEventListener("resize", resizeChat);
       viewport?.removeEventListener("scroll", resizeChat);
       clearTimeout(refreshTimeout);
@@ -3071,9 +3043,7 @@
                             : club.privateGroup
                               ? "Private group"
                               : "Club room"
-                          : typingPeer && typingPeer === peer
-                            ? "Typing…"
-                            : hive.hive}
+                          : hive.hive}
                       </small>
                     </span>
                   </button>
@@ -3567,7 +3537,6 @@
                       aria-label="Message"
                       placeholder="Write a message…"
                       bind:value={draft}
-                      oninput={signalTyping}
                       maxlength="1400"
                       onkeydown={(e) => {
                         if (prefs.enter && e.key === "Enter" && !e.shiftKey) {
