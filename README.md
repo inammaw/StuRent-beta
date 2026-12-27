@@ -27,8 +27,8 @@ CamBuzz is a private community for each college. Students choose a campus, verif
 
 | Device | How to open CamBuzz |
 | --- | --- |
-| Android | Download the [CamBuzz app (APK)](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.0/CamBuzz-1.0.0.apk) and open it to install. You can also open [CamBuzz in Chrome](https://sturent-beta.vercel.app/) and use **Menu → Add to Home screen**. |
-| iPhone | Open [CamBuzz in Safari](https://sturent-beta.vercel.app/), tap **Share → Add to Home Screen → Add**. Enable **Open as Web App** if available. |
+| Android | Download the [CamBuzz app (APK) 1.0.3](https://github.com/inammaw/StuRent-beta/releases/download/v1.0.3/CamBuzz-1.0.3.apk) and open it to install. The app has light and dark themes, web-style Settings switches, realtime chat and on-device notifications. You can also open [CamBuzz in Chrome](https://sturent-beta.vercel.app/) and use **Menu → Add to Home screen**. |
+| iPhone | Open [CamBuzz in Safari](https://sturent-beta.vercel.app/), tap **Share → Add to Home Screen → Add**. Enable **Open as Web App** if available. A native iOS app is in progress and not yet released. |
 | Desktop | [Use the web app](https://sturent-beta.vercel.app/). No installation needed. |
 
 Android releases: [GitHub Releases](https://github.com/inammaw/StuRent-beta/releases) · [Release verification](docs/RELEASE-CHECKS.md)
