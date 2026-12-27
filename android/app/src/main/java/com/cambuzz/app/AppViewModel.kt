@@ -121,6 +121,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var notificationsAsked by mutableStateOf(prefs.getBoolean("notificationsAsked", false))
         private set
+    var sendEnter by mutableStateOf(prefs.getBoolean("sendEnter", true))
+        private set
+    var previews by mutableStateOf(prefs.getBoolean("previews", true))
+        private set
+    var badges by mutableStateOf(prefs.getBoolean("badges", true))
+        private set
+    var compactInbox by mutableStateOf(prefs.getBoolean("compact", false))
+        private set
+    var campusAlerts by mutableStateOf(prefs.getBoolean("campusAlerts", true))
+        private set
+    var clubAlerts by mutableStateOf(prefs.getBoolean("clubAlerts", true))
+        private set
+    var marketAlerts by mutableStateOf(prefs.getBoolean("marketAlerts", true))
+        private set
     private var pendingAlert: AlertTarget? = null
 
     // ---------- Private study entries and live helpers ----------
@@ -329,7 +343,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val leadMinutes = lead
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                NotifyCenter.process(ctx, s, leadMinutes, visible, chat?.peer, chat?.room)
+                NotifyCenter.process(ctx, s, leadMinutes, visible, chat?.peer, chat?.room, campusAlerts, clubAlerts, marketAlerts)
             } catch (_: Exception) {
             }
         }
@@ -1364,6 +1378,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun changeLead(minutes: Int) {
         lead = minutes
         prefs.edit().putInt("lead", minutes).apply()
+    }
+
+    /** Flips one of the web-style device switches in Settings. */
+    fun togglePref(key: String) {
+        val next = when (key) {
+            "sendEnter" -> !sendEnter
+            "previews" -> !previews
+            "badges" -> !badges
+            "compact" -> !compactInbox
+            "campusAlerts" -> !campusAlerts
+            "clubAlerts" -> !clubAlerts
+            "marketAlerts" -> !marketAlerts
+            else -> return
+        }
+        when (key) {
+            "sendEnter" -> sendEnter = next
+            "previews" -> previews = next
+            "badges" -> badges = next
+            "compact" -> compactInbox = next
+            "campusAlerts" -> campusAlerts = next
+            "clubAlerts" -> clubAlerts = next
+            "marketAlerts" -> marketAlerts = next
+        }
+        prefs.edit().putBoolean(key, next).apply()
     }
 
     fun changeMarketMode(mode: String) {

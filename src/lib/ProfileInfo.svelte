@@ -68,19 +68,22 @@
   }
   dl div {
     padding: 14px;
-    background: #f7f5ee;
+    background: var(--tile, #f7f5ee);
     border-radius: 16px;
     overflow-wrap: anywhere;
   }
   dl div:first-child {
-    background: #fff5cc;
+    background: var(--tile-hi, #fff5cc);
+  }
+  dl div:first-child dt {
+    color: var(--tile-hi-label, #645c48);
   }
   dt {
     display: flex;
     align-items: center;
     gap: 6px;
     font-size: 13px;
-    color: #645c48;
+    color: var(--tile-label, #645c48);
     font-weight: 600;
   }
   dt :global(svg) {
@@ -95,7 +98,7 @@
   }
   small {
     font-size: 12px;
-    color: #676155;
+    color: var(--tile-label, #676155);
   }
   nav {
     display: flex;
@@ -109,8 +112,8 @@
     align-items: center;
     gap: 8px;
     border-radius: 14px;
-    border: 1px solid #e6e2d8;
-    background: white;
+    border: 1px solid var(--border, #e6e2d8);
+    background: var(--surface, white);
     padding: 10px 12px;
     text-decoration: none;
     color: inherit;
@@ -122,11 +125,11 @@
   }
   a:hover,
   a:focus-visible {
-    background: #fff9df;
+    background: var(--tile-hi, #fff9df);
     border-color: #edc34f;
   }
   a :global(svg:last-child) {
-    color: #706d64;
+    color: var(--tile-label, #706d64);
     width: 14px;
     height: 14px;
     margin-left: auto;

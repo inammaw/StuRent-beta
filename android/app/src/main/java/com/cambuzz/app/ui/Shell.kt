@@ -7,7 +7,10 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -104,6 +107,16 @@ fun CamBuzzRoot(vm: AppViewModel) {
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
+    // Match the phone status and navigation bar icons to the app theme.
+    val view = LocalView.current
+    val dark = isDarkTheme(vm.theme)
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+        }
+    }
     CamBuzzTheme(vm.theme) {
         when {
             vm.phase == "loading" -> LoadingScreen()
@@ -182,6 +195,7 @@ fun MainShell(vm: AppViewModel) {
 private fun AppTopBar(vm: AppViewModel) {
     val state = vm.state ?: return
     val me = state.person(state.me)
+    val unseenMessages = state.messages.count { it.recipient == state.me && !it.seen }
     val rootTab = vm.route as? Route.Tab
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp, tonalElevation = 0.dp) {
         Row(
@@ -192,7 +206,15 @@ private fun AppTopBar(vm: AppViewModel) {
                 BrandMark(modifier = Modifier.padding(start = 6.dp))
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { vm.go(Route.Desk("")) }) { Icon(Icons.Default.Search, "Search campus") }
-                IconButton(onClick = { vm.go(Route.Alerts) }) { Icon(Icons.Default.Notifications, "Notifications") }
+                IconButton(onClick = { vm.go(Route.Alerts) }) {
+                    if (vm.badges && unseenMessages > 0) {
+                        BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text("$unseenMessages") } }) {
+                            Icon(Icons.Default.Notifications, "Notifications")
+                        }
+                    } else {
+                        Icon(Icons.Default.Notifications, "Notifications")
+                    }
+                }
                 IconButton(onClick = { vm.openProfile(state.me) }) { Avatar(me, 32.dp) }
             } else {
                 IconButton(onClick = { if (!vm.back()) vm.tab("Hive") }) { Icon(Icons.Default.ArrowBack, "Back") }
@@ -280,7 +302,7 @@ private fun AppBottomBar(vm: AppViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(Modifier.height(31.dp), contentAlignment = Alignment.Center) {
-                                if (page == "Inbox" && unread > 0) {
+                                if (page == "Inbox" && vm.badges && unread > 0) {
                                     BadgedBox(badge = { Badge(containerColor = MaterialTheme.colorScheme.error) { Text("$unread") } }) {
                                         Icon(icon, label, Modifier.size(21.dp), tint = navTint(tint, selected))
                                     }
@@ -314,6 +336,6 @@ private fun tabIndex(r: Route): Int = when {
 @Composable
 private fun navTint(amount: Float, selected: Boolean) = androidx.compose.ui.graphics.lerp(
     MaterialTheme.colorScheme.onSurfaceVariant,
-    Ink,
+    MaterialTheme.colorScheme.onSurface,
     amount,
 )

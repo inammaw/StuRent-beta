@@ -15,6 +15,10 @@
   --ink: #1f1e1a;
   --yellow: #ffd549;
   --border: #e4e2da;
+  --tile: #f7f5ee;
+  --tile-hi: #fff5cc;
+  --tile-label: #645c48;
+  --tile-hi-label: #645c48;
 }
 body {
   margin: 0;
@@ -2889,6 +2893,10 @@ label.image-pick {
   --border: #45443e;
   --muted: #c7c4bb;
   --tint: #383730;
+  --tile: #2c2b26;
+  --tile-hi: #3d341c;
+  --tile-label: #d5cfbe;
+  --tile-hi-label: #f6df96;
 }
 .night body {
   background: #191917;

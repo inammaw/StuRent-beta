@@ -161,7 +161,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                     Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 10.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.Bottom,
                 ) {
-                    Surface(shape = CircleShape, color = Color.White, shadowElevation = 3.dp) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surface, shadowElevation = 3.dp) {
                         ProfileAvatar(person, 78.dp, Modifier.padding(3.dp))
                     }
                     Spacer(Modifier.width(12.dp))
@@ -272,16 +272,16 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                 if (own && semester.isNullOrEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color(0xFFFFF6D8))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer)
                             .clickable { vm.go(Route.EditProfile) }.padding(horizontal = 16.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Default.School, null, Modifier.size(18.dp), tint = Color(0xFF5B4822))
+                        Icon(Icons.Default.School, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
                         Spacer(Modifier.width(10.dp))
                         Text(
                             "Add your year and semester in Edit profile to enable automatic term updates.",
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-                            color = Color(0xFF5B4822),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                 }
@@ -299,10 +299,10 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                             Modifier.fillMaxWidth().clickable { vm.go(Route.EditProfile) }.padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Profile completion · $progress%", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = Color(0xFF605E56))
+                            Text("Profile completion · $progress%", style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.width(14.dp))
-                            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE4E2DA))) {
-                                Box(Modifier.fillMaxWidth(progress / 100f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(Color(0xFF6D52AA)))
+                            Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.outlineVariant)) {
+                                Box(Modifier.fillMaxWidth(progress / 100f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.tertiary))
                             }
                         }
                     }
@@ -340,7 +340,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                 Spacer(Modifier.height(24.dp))
                 // Web .profile-tabs: underlined tabs, full width, yellow active line.
                 Column(Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = Color(0xFFECE9DF))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth()) {
                         tabs.forEach { t ->
                             Column(
@@ -350,7 +350,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                                 Text(
                                     t,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                    color = if (tab == t) Color(0xFF221F19) else Color(0xFF69665F),
+                                    color = if (tab == t) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                 )
                                 Spacer(Modifier.height(10.dp))
@@ -358,7 +358,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
                             }
                         }
                     }
-                    HorizontalDivider(color = Color(0xFFECE9DF))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 Spacer(Modifier.height(14.dp))
             }
@@ -406,7 +406,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
             item {
                 // Divider, then a red Sign out pill button on the right.
                 Column(Modifier.padding(horizontal = 16.dp).padding(top = 24.dp)) {
-                    HorizontalDivider(color = Color(0xFFECE9DF))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                         ProfileActionButton("Sign out", primary = false, danger = true, icon = Icons.Default.Logout, onClick = { vm.logoutNow() })
                     }
@@ -494,19 +494,22 @@ private fun shareProfile(context: android.content.Context, name: String, id: Str
 
 @Composable
 private fun InfoTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, value: String, modifier: Modifier = Modifier, highlight: Boolean = false) {
+    val bg = if (highlight) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant
+    val fg = if (highlight) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+    val muted = if (highlight) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = if (highlight) Color(0xFFFFF5CC) else MaterialTheme.colorScheme.surfaceVariant,
+        color = bg,
         modifier = modifier,
     ) {
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(15.dp), tint = if (highlight) Ink else MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(icon, null, Modifier.size(15.dp), tint = muted)
                 Spacer(Modifier.width(5.dp))
-                Text(label, style = MaterialTheme.typography.labelSmall, color = if (highlight) Ink else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = muted, maxLines = 1)
             }
             Spacer(Modifier.height(4.dp))
-            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = if (highlight) Ink else MaterialTheme.colorScheme.onSurface)
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = fg)
         }
     }
 }
@@ -694,6 +697,15 @@ fun SettingsScreen(vm: AppViewModel) {
         Text("Signed in as ${vm.api.email ?: "your account"}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
         SelectField("Appearance", vm.theme, listOf("System" to "System", "Light" to "Light", "Dark" to "Dark"), { vm.changeTheme(it) }, Modifier.fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        // Same switches as the web Settings page.
+        PrefToggle("Send with Enter", vm.sendEnter) { vm.togglePref("sendEnter") }
+        PrefToggle("Show message previews", vm.previews) { vm.togglePref("previews") }
+        PrefToggle("Show notification dots", vm.badges) { vm.togglePref("badges") }
+        PrefToggle("Compact conversation list", vm.compactInbox) { vm.togglePref("compact") }
+        PrefToggle("Campus feed alerts", vm.campusAlerts) { vm.togglePref("campusAlerts") }
+        PrefToggle("Club and group alerts", vm.clubAlerts) { vm.togglePref("clubAlerts") }
+        PrefToggle("Marketplace alerts", vm.marketAlerts) { vm.togglePref("marketAlerts") }
         Spacer(Modifier.height(10.dp))
         SoftButton(
             if (vm.notificationsOn) "Message notifications: On" else "Message notifications: Off",
@@ -788,6 +800,17 @@ fun SettingsScreen(vm: AppViewModel) {
             onConfirm = { showDelete = false; vm.deleteAccount { } },
             onDismiss = { showDelete = false },
         )
+    }
+}
+
+@Composable
+private fun PrefToggle(label: String, checked: Boolean, onChange: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onChange() }.padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = { onChange() })
     }
 }
 

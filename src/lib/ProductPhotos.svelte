@@ -73,7 +73,7 @@
     border-radius: 12px;
     padding: 8px;
     font-size: 13px;
-    background: #f6f4ed;
+    background: var(--tint, #f6f4ed);
     min-height: 44px;
     margin: 4px 0;
   }

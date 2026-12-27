@@ -60,7 +60,17 @@ class AlertService : Service() {
                         if (!prefs.getBoolean("notifications", true)) break
                         val state = api.loadState()
                         if (state.enroll) break
-                        NotifyCenter.process(applicationContext, state, prefs.getInt("lead", 30), false, null, null)
+                        NotifyCenter.process(
+                            applicationContext,
+                            state,
+                            prefs.getInt("lead", 30),
+                            false,
+                            null,
+                            null,
+                            prefs.getBoolean("campusAlerts", true),
+                            prefs.getBoolean("clubAlerts", true),
+                            prefs.getBoolean("marketAlerts", true),
+                        )
                     } catch (_: Exception) {
                         // Offline or a short network error: try again on the next tick.
                     }

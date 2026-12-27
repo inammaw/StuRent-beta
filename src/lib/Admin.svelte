@@ -453,7 +453,7 @@
     width: 100%;
     max-height: 70vh;
     object-fit: contain;
-    background: #f7f5ef;
+    background: var(--tint, #f7f5ef);
     border-radius: 16px;
   }
 </style>

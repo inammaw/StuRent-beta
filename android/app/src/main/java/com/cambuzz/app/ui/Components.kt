@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -260,7 +261,13 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 fun TagPill(text: String, pic: Int = 5) {
     // Tag colors match the web .tag, .t0/.t8, .t1/.t4 and .t9 rules.
-    val (bg, fg) = when (pic) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val (bg, fg) = if (dark) when (pic) {
+        0, 8 -> Color(0xFF3B2F52) to Color(0xFFD8C2FF)
+        1, 4 -> Color(0xFF213D2E) to Color(0xFF9DE5B8)
+        9 -> Color(0xFF22354F) to Color(0xFFA6CBFF)
+        else -> Color(0xFF3F361E) to Color(0xFFFFE7A3)
+    } else when (pic) {
         0, 8 -> Color(0xFFEADEFF) to Color(0xFF654194)
         1, 4 -> Color(0xFFD7F2DC) to Color(0xFF216444)
         9 -> Color(0xFFDCECFF) to Color(0xFF295895)
@@ -393,14 +400,14 @@ fun SlidingProgress(modifier: Modifier = Modifier) {
         infiniteRepeatable(tween(1300, easing = CssEaseInOut), RepeatMode.Reverse),
         label = "hiveLoadingX",
     )
-    BoxWithConstraints(modifier.height(5.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFEEE6D0))) {
+    BoxWithConstraints(modifier.height(5.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .width(maxWidth * 0.44f)
                 .offset(x = maxWidth * 0.56f * x)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFA96714)),
+                .background(MaterialTheme.colorScheme.primary),
         )
     }
 }
@@ -420,13 +427,13 @@ fun Modifier.enterAnimation(durationMillis: Int = 250): Modifier {
 
 @Composable
 fun ErrorBanner(message: String, onDismiss: () -> Unit, onRetry: (() -> Unit)? = null) {
-    Surface(color = Color(0xFFFFE7E2), contentColor = Color(0xFF972715), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
+    Surface(color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(message, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             if (onRetry != null) {
-                TextButton(onClick = onRetry) { Text("Retry", color = Color(0xFF972715), fontWeight = FontWeight.Bold) }
+                TextButton(onClick = onRetry) { Text("Retry", color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Bold) }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, "Dismiss", tint = Color(0xFF972715), modifier = Modifier.size(16.dp)) }
+            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) { Icon(Icons.Default.Close, "Dismiss", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(16.dp)) }
         }
     }
 }

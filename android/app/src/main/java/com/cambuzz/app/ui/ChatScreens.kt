@@ -58,6 +58,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -90,6 +92,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -128,16 +131,18 @@ private fun ThreadRow(
     time: Long?,
     unread: Int,
     pinned: Boolean,
+    dense: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val picSize = if (dense) 36.dp else 46.dp
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 9.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = if (dense) 4.dp else 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (person != null) {
-            Avatar(person, 46.dp)
+            Avatar(person, picSize)
         } else if (room != null) {
-            Box(Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(picSize).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.Groups, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -256,10 +261,11 @@ fun InboxScreen(vm: AppViewModel) {
                 ThreadRow(
                     room = p,
                     title = p.title,
-                    subtitle = last?.body ?: "Open group",
+                    subtitle = if (last == null) "Open group" else if (vm.previews) last.announcement ?: last.body else "Club update",
                     time = last?.time,
                     unread = 0,
                     pinned = p.id in vm.pins,
+                    dense = vm.compactInbox,
                     onClick = { vm.openChat(room = p.id) },
                 )
             }
@@ -271,11 +277,11 @@ fun InboxScreen(vm: AppViewModel) {
             val unreadCount = messages.count { it.sender == u.id && it.recipient == me && !it.seen }
             val sub = buildString {
                 if (!u.username.isNullOrEmpty() && last == null) append("@${u.username}")
-                val preview = last?.body
+                val preview = if (vm.previews) last?.body else if (last != null) "New message" else null
                 if (!preview.isNullOrEmpty()) append(preview)
                 if (isEmpty()) append("Start a conversation")
             }
-            ThreadRow(person = u, title = u.name, subtitle = sub, time = last?.time, unread = unreadCount, pinned = u.id in vm.pins, onClick = { vm.openChat(peer = u.id) })
+            ThreadRow(person = u, title = u.name, subtitle = sub, time = last?.time, unread = unreadCount, pinned = u.id in vm.pins, dense = vm.compactInbox, onClick = { vm.openChat(peer = u.id) })
         }
         item { Spacer(Modifier.height(10.dp)) }
     }
@@ -863,10 +869,10 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                         }
                         Spacer(Modifier.width(8.dp))
                         Box(
-                            Modifier.size(42.dp).clip(CircleShape).background(Ink).clickable { stopRecording(true) },
+                            Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface).clickable { stopRecording(true) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Default.Send, "Send voice message", Modifier.size(18.dp), tint = Color.White)
+                            Icon(Icons.Default.Send, "Send voice message", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.surface)
                         }
                     }
                     else -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -903,6 +909,8 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(24.dp),
                             maxLines = 4,
+                            keyboardOptions = KeyboardOptions(imeAction = if (vm.sendEnter) ImeAction.Send else ImeAction.Default),
+                            keyboardActions = KeyboardActions(onSend = { sendDraft() }),
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = Color.Transparent,
@@ -915,11 +923,11 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                         if (draft.isNotBlank() || attachment != null) {
                             Box(
                                 Modifier.size(42.dp).clip(CircleShape)
-                                    .background(if (vm.busy) MaterialTheme.colorScheme.outlineVariant else Ink)
+                                    .background(if (vm.busy) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.onSurface)
                                     .clickable(enabled = !vm.busy) { sendDraft() },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(Icons.Default.Send, "Send", Modifier.size(18.dp), tint = Color.White)
+                                Icon(Icons.Default.Send, "Send", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.surface)
                             }
                         } else {
                             Box(

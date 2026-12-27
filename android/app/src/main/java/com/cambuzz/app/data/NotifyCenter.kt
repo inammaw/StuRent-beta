@@ -159,11 +159,34 @@ object NotifyCenter {
     }
 
     @Synchronized
-    fun process(context: Context, state: AppState, leadMinutes: Int, appVisible: Boolean, activePeer: String?, activeRoom: String?) {
+    fun process(
+        context: Context,
+        state: AppState,
+        leadMinutes: Int,
+        appVisible: Boolean,
+        activePeer: String?,
+        activeRoom: String?,
+        campusAlerts: Boolean = true,
+        clubAlerts: Boolean = true,
+        marketAlerts: Boolean = true,
+    ) {
         if (!allowed(context)) return
         ensureChannels(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val alerts = labels(state, leadMinutes)
+        val postsById = state.posts.associateBy { it.id }
+        // Same switches as the web Settings page: each alert group can be turned off.
+        val alerts = labels(state, leadMinutes).filter { a ->
+            when {
+                a.channel == CHANNEL_MESSAGES -> true
+                a.nav == "room" -> clubAlerts
+                else -> when (a.post?.let { postsById[it]?.kind }) {
+                    "Market" -> marketAlerts
+                    "Clubs" -> clubAlerts
+                    "Hive" -> campusAlerts
+                    else -> true
+                }
+            }
+        }
         val keys = readKeys(prefs)
         if (prefs.getString(KEY_INIT, null) != state.me) {
             // First run for this account: remember current items, do not alert for old ones.

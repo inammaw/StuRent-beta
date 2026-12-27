@@ -111,7 +111,10 @@ private val AppShapes = Shapes(
 )
 
 @Composable
+fun isDarkTheme(theme: String): Boolean = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
+
+@Composable
 fun CamBuzzTheme(theme: String, content: @Composable () -> Unit) {
-    val dark = theme == "Dark" || (theme == "System" && isSystemInDarkTheme())
+    val dark = isDarkTheme(theme)
     MaterialTheme(colorScheme = if (dark) DarkColors else LightColors, typography = AppTypography, shapes = AppShapes, content = content)
 }
