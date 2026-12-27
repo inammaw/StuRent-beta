@@ -94,6 +94,30 @@ cd android
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+## Release build
+
+The release build is minified and resource-shrunk. It is signed with the
+release key when `android/keystore.properties` exists. That file is not
+committed. It holds:
+
+```properties
+storeFile=C:/path/to/cambuzz-release.jks
+storePassword=...
+keyAlias=cambuzz
+keyPassword=...
+```
+
+Keep the keystore file and its passwords safe. You need the same key for every
+update of the app on Google Play or GitHub. Without `keystore.properties`, the
+release build falls back to the debug key and must not be published.
+
+```sh
+cd android
+./gradlew assembleRelease
+```
+
+The signed APK is written to `app/build/outputs/apk/release/app-release.apk`.
+
 Open the `android` folder in Android Studio to run it on a device or emulator.
 `local.properties` is created locally and is not committed. Set `sdk.dir` there,
 or set the `ANDROID_HOME` environment variable.
