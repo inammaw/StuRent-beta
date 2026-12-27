@@ -26,6 +26,7 @@ final class ApiClient {
     static let authRedirect = "com.cambuzz.app://auth-callback"
 
     private let defaults = UserDefaults.standard
+    private let keychain = KeychainStore()
     private let session: URLSession
     private let cacheURL: URL
     private let cacheOwnerURL: URL
@@ -49,11 +50,21 @@ final class ApiClient {
         cacheURL = caches.appendingPathComponent("campus_state.json")
         cacheOwnerURL = caches.appendingPathComponent("campus_state_user")
 
-        accessToken = defaults.string(forKey: "cambuzz_access_token")
-        refreshToken = defaults.string(forKey: "cambuzz_refresh_token")
+        accessToken = takeSecret("access_token", old: "cambuzz_access_token")
+        refreshToken = takeSecret("refresh_token", old: "cambuzz_refresh_token")
         userId = defaults.string(forKey: "cambuzz_user_id")
         email = defaults.string(forKey: "cambuzz_email")
         expiresAt = Int64(defaults.double(forKey: "cambuzz_expires_at"))
+    }
+
+    /// Reads a secret from the Keychain, moving it out of preferences on the first launch after
+    /// this change so no plaintext copy is left behind.
+    private func takeSecret(_ key: String, old: String) -> String? {
+        if let stored = keychain.read(key) { return stored }
+        guard let legacy = defaults.string(forKey: old), !legacy.isEmpty else { return nil }
+        keychain.write(key, legacy)
+        defaults.removeObject(forKey: old)
+        return legacy
     }
 
     // MARK: - Session storage
@@ -70,8 +81,8 @@ final class ApiClient {
         }
         let expiresIn = o.lng("expires_in") > 0 ? o.lng("expires_in") : 3600
         expiresAt = CBDate.nowMs() + expiresIn * 1000
-        defaults.set(accessToken, forKey: "cambuzz_access_token")
-        defaults.set(refreshToken, forKey: "cambuzz_refresh_token")
+        keychain.write("access_token", accessToken)
+        keychain.write("refresh_token", refreshToken)
         defaults.set(userId, forKey: "cambuzz_user_id")
         defaults.set(email, forKey: "cambuzz_email")
         defaults.set(Double(expiresAt), forKey: "cambuzz_expires_at")
@@ -83,24 +94,17 @@ final class ApiClient {
         userId = nil
         email = nil
         expiresAt = 0
-        for key in ["cambuzz_access_token", "cambuzz_refresh_token", "cambuzz_user_id", "cambuzz_email", "cambuzz_expires_at", "cambuzz_google_verifier"] {
+        keychain.clear()
+        for key in ["cambuzz_user_id", "cambuzz_email", "cambuzz_expires_at",
+                    "cambuzz_access_token", "cambuzz_refresh_token", "cambuzz_google_verifier"] {
             defaults.removeObject(forKey: key)
         }
         clearCachedState()
     }
 
-    func saveTokens(access: String, refresh: String, expiresIn: Int64) {
-        accessToken = access
-        if !refresh.isEmpty { refreshToken = refresh }
-        expiresAt = CBDate.nowMs() + (expiresIn > 0 ? expiresIn : 3600) * 1000
-        defaults.set(accessToken, forKey: "cambuzz_access_token")
-        defaults.set(refreshToken, forKey: "cambuzz_refresh_token")
-        defaults.set(Double(expiresAt), forKey: "cambuzz_expires_at")
-    }
-
-    func saveGoogleVerifier(_ v: String) { defaults.set(v, forKey: "cambuzz_google_verifier") }
-    func googleVerifier() -> String? { defaults.string(forKey: "cambuzz_google_verifier") }
-    func clearGoogleVerifier() { defaults.removeObject(forKey: "cambuzz_google_verifier") }
+    func saveGoogleVerifier(_ v: String) { keychain.write("google_verifier", v) }
+    func googleVerifier() -> String? { keychain.read("google_verifier") }
+    func clearGoogleVerifier() { keychain.delete("google_verifier") }
 
     // MARK: - Saved campus data
 

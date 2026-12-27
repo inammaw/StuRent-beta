@@ -1,27 +1,58 @@
 import SwiftUI
 
 private let portfolioFields = ["skills", "languages", "projects", "achievements", "certifications", "volunteering", "availability"]
-private let networkFields: [(String, String)] = [
-    ("instagram", "Instagram"),
-    ("twitter", "X (Twitter)"),
-    ("github", "GitHub"),
-    ("discord", "Discord"),
-    ("linkedin", "LinkedIn"),
-    ("portfolio", "Portfolio"),
+private struct NetworkField {
+    let key: String
+    let label: String
+}
+// Domain allowlists mirror src/lib/profile.ts `networks`; a network with an
+// empty list only needs to pass the generic HTTPS rules below.
+private let networkDomains: [String: [String]] = [
+    "instagram": ["instagram.com"],
+    "twitter": ["x.com", "twitter.com"],
+    "github": ["github.com"],
+    "discord": ["discord.com", "discord.gg"],
+    "linkedin": ["linkedin.com"],
+    "portfolio": [],
+]
+private let networkFields: [NetworkField] = [
+    NetworkField(key: "instagram", label: "Instagram"),
+    NetworkField(key: "twitter", label: "X (Twitter)"),
+    NetworkField(key: "github", label: "GitHub"),
+    NetworkField(key: "discord", label: "Discord"),
+    NetworkField(key: "linkedin", label: "LinkedIn"),
+    NetworkField(key: "portfolio", label: "Portfolio"),
 ]
 
+/// Same link rules as the web profile.ts and Android ProfileScreens.kt: accepts a
+/// handle or a URL and returns only an HTTPS link on the network's allowed domains,
+/// so a planted value in profiles.details can never open an arbitrary site.
 private func profileUrl(_ key: String, _ value: String?) -> String? {
-    guard let raw = value?.trimmingCharacters(in: .whitespaces), !raw.isEmpty else { return nil }
-    if raw.lowercased().hasPrefix("http://") || raw.lowercased().hasPrefix("https://") { return raw }
-    let handle = raw.hasPrefix("@") ? String(raw.dropFirst()) : raw
+    var raw = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    guard !raw.isEmpty, raw.count <= 256 else { return nil }
+    guard !raw.contains(where: { $0.isWhitespace || $0 == "\\" }) else { return nil }
+    let handleDomain: String?
     switch key {
-    case "instagram": return "https://instagram.com/\(handle)"
-    case "twitter": return "https://x.com/\(handle)"
-    case "github": return "https://github.com/\(handle)"
-    case "discord": return nil
-    case "linkedin": return "https://linkedin.com/in/\(handle)"
-    default: return raw.contains(".") ? "https://\(raw)" : nil
+    case "instagram": handleDomain = "instagram.com"
+    case "twitter": handleDomain = "x.com"
+    case "github": handleDomain = "github.com"
+    default: handleDomain = nil
     }
+    if let domain = handleDomain,
+       raw.range(of: #"^@?[A-Za-z0-9_.-]+$"#, options: .regularExpression) != nil,
+       (!raw.contains(".") || raw.hasPrefix("@")) {
+        raw = domain + "/" + (raw.hasPrefix("@") ? String(raw.dropFirst()) : raw)
+    }
+    if raw.lowercased().hasPrefix("http://") { return nil }
+    let candidate = raw.lowercased().hasPrefix("https://") ? raw : "https://" + raw
+    guard candidate.count <= 256, let url = URL(string: candidate) else { return nil }
+    guard url.scheme?.lowercased() == "https" else { return nil }
+    var host = (url.host() ?? "").lowercased()
+    if host.hasPrefix("www.") { host = String(host.dropFirst(4)) }
+    guard !host.isEmpty, host.contains("."), url.user == nil, url.password == nil, url.port == nil else { return nil }
+    let domains = networkDomains[key] ?? []
+    if !domains.isEmpty && (!domains.contains(host) || url.path.isEmpty || url.path == "/") { return nil }
+    return candidate
 }
 
 struct ProfileLink: Identifiable {
@@ -92,8 +123,8 @@ struct ProfileView: View {
         }
         let interests = (person.details["interests"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         let links: [ProfileLink] = networkFields.compactMap { entry in
-            guard let url = profileUrl(entry.0, person.details[entry.0]) else { return nil }
-            return ProfileLink(id: entry.0, label: entry.1, url: url)
+            guard let url = profileUrl(entry.key, person.details[entry.key]) else { return nil }
+            return ProfileLink(id: entry.key, label: entry.label, url: url)
         }
 
         return ScrollView {

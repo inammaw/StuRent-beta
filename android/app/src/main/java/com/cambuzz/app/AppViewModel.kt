@@ -576,23 +576,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         }
                     )
                 }
+                // Only the PKCE exchange is accepted. A token handed to this deep link
+                // arrives without anything to validate it against, so any app on the phone
+                // could install its own session here. The verifier this app generated for
+                // the sign-in it started is the single thing that proves the callback is ours.
                 val code = uri.getQueryParameter("code")
                 val verifier = api.googleVerifier()
-                when {
-                    !code.isNullOrEmpty() && !verifier.isNullOrEmpty() ->
-                        withContext(Dispatchers.IO) { api.exchangePkce(code, verifier) }
-                    !fragment["access_token"].isNullOrEmpty() ->
-                        withContext(Dispatchers.IO) {
-                            api.saveTokens(
-                                fragment["access_token"] ?: "",
-                                fragment["refresh_token"] ?: "",
-                                fragment["expires_in"]?.toLongOrNull() ?: 3600L,
-                            )
-                        }
-                    else -> {
-                        api.clearGoogleVerifier()
-                        throw ApiException("Google sign-in could not be completed. Please try again or use email.")
-                    }
+                if (!code.isNullOrEmpty() && !verifier.isNullOrEmpty()) {
+                    withContext(Dispatchers.IO) { api.exchangePkce(code, verifier) }
+                } else {
+                    api.clearGoogleVerifier()
+                    throw ApiException("Google sign-in could not be completed. Please try again or use email.")
                 }
                 api.clearGoogleVerifier()
                 withContext(Dispatchers.IO) { runCatching { api.fetchUser() } }

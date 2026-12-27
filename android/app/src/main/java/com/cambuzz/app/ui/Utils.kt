@@ -18,6 +18,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
+/**
+ * Mirrors the web app's safeLink (src/lib/desk.ts): only a plain https link with no
+ * embedded credentials is worth opening. Returns null for anything else so callers can
+ * drop the link instead of passing a raw, user-controlled value to ACTION_VIEW.
+ */
+fun safeLink(value: String?): String? {
+    if (value.isNullOrBlank()) return null
+    return try {
+        val uri = Uri.parse(value)
+        if (uri.scheme == "https" && uri.userInfo == null && uri.port == -1) value else null
+    } catch (_: Exception) {
+        null
+    }
+}
+
 fun openUrl(context: Context, url: String?) {
     if (url.isNullOrBlank()) return
     try {

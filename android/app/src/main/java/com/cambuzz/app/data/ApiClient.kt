@@ -30,7 +30,7 @@ class ApiClient(context: Context) {
     }
 
     private val appContext = context.applicationContext
-    private val prefs = appContext.getSharedPreferences("cambuzz_session", Context.MODE_PRIVATE)
+    private val store = SessionStore(appContext)
     private val stateCache = File(appContext.cacheDir, "campus_state.json")
     private val stateCacheUser = File(appContext.cacheDir, "campus_state_user")
     private val http = OkHttpClient.Builder()
@@ -40,15 +40,15 @@ class ApiClient(context: Context) {
         .build()
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
-    var accessToken: String? = prefs.getString("access_token", null)
+    var accessToken: String? = store.secret("access_token")
         private set
-    var refreshToken: String? = prefs.getString("refresh_token", null)
+    var refreshToken: String? = store.secret("refresh_token")
         private set
-    var userId: String? = prefs.getString("user_id", null)
+    var userId: String? = store.plainString("user_id", null)
         private set
-    var email: String? = prefs.getString("email", null)
+    var email: String? = store.plainString("email", null)
         private set
-    private var expiresAt: Long = prefs.getLong("expires_at", 0L)
+    private var expiresAt: Long = store.plainLong("expires_at", 0L)
     val signedIn: Boolean get() = accessToken != null
 
     private fun saveSession(o: JSONObject) {
@@ -59,13 +59,11 @@ class ApiClient(context: Context) {
         email = o.obj("user")?.str("email") ?: email
         val expiresIn = o.lng("expires_in").takeIf { it > 0 } ?: 3600L
         expiresAt = System.currentTimeMillis() + expiresIn * 1000L
-        prefs.edit()
-            .putString("access_token", accessToken)
-            .putString("refresh_token", refreshToken)
-            .putString("user_id", userId)
-            .putString("email", email)
-            .putLong("expires_at", expiresAt)
-            .apply()
+        store.putSecret("access_token", accessToken)
+        store.putSecret("refresh_token", refreshToken)
+        store.putPlain("user_id", userId)
+        store.putPlain("email", email)
+        store.putPlainLong("expires_at", expiresAt)
     }
 
     private fun clearSession() {
@@ -74,7 +72,7 @@ class ApiClient(context: Context) {
         userId = null
         email = null
         expiresAt = 0L
-        prefs.edit().clear().apply()
+        store.wipe()
         clearCachedState()
     }
 
@@ -201,15 +199,16 @@ class ApiClient(context: Context) {
         return res.obj("external")?.bool("google") == true
     }
 
-    // The PKCE verifier must survive Android closing the app while the browser is open.
+    // The PKCE verifier must survive Android closing the app while the browser is open. It is
+    // stored encrypted because it is the single value that authorises the sign-in callback.
     fun saveGoogleVerifier(v: String) {
-        prefs.edit().putString("google_verifier", v).apply()
+        store.putSecret("google_verifier", v)
     }
 
-    fun googleVerifier(): String? = prefs.getString("google_verifier", null)
+    fun googleVerifier(): String? = store.secret("google_verifier")
 
     fun clearGoogleVerifier() {
-        prefs.edit().remove("google_verifier").apply()
+        store.putSecret("google_verifier", null)
     }
 
     fun exchangePkce(code: String, verifier: String) {
@@ -219,17 +218,6 @@ class ApiClient(context: Context) {
             .post(jsonBody(JSONObject().put("auth_code", code).put("code_verifier", verifier)))
             .build()
         saveSession(JSONObject(exec(req)))
-    }
-
-    fun saveTokens(access: String, refresh: String, expiresIn: Long) {
-        accessToken = access
-        if (refresh.isNotEmpty()) refreshToken = refresh
-        expiresAt = System.currentTimeMillis() + expiresIn * 1000L
-        prefs.edit()
-            .putString("access_token", accessToken)
-            .putString("refresh_token", refreshToken)
-            .putLong("expires_at", expiresAt)
-            .apply()
     }
 
     fun fetchUser() {
@@ -243,7 +231,8 @@ class ApiClient(context: Context) {
         val res = JSONObject(exec(req))
         userId = res.str("id") ?: userId
         email = res.str("email") ?: email
-        prefs.edit().putString("user_id", userId).putString("email", email).apply()
+        store.putPlain("user_id", userId)
+        store.putPlain("email", email)
     }
 
     fun verifyOtp(email: String, token: String) {

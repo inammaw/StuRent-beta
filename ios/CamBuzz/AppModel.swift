@@ -455,16 +455,14 @@ final class AppModel: ObservableObject {
             }
             throw CamBuzzError("Google sign-in could not be completed. Please try again or use email. (\(detail))")
         }
+        // Only the PKCE exchange is accepted. A token arriving in this deep link has nothing
+        // to validate it against, so any app that can open the URL scheme could install its
+        // own session. The verifier this app generated for the sign-in it started is the only
+        // thing that proves the callback belongs to us.
         let code = params["code"] ?? ""
         let verifier = api.googleVerifier() ?? ""
         if !code.isEmpty && !verifier.isEmpty {
             try await api.exchangePkce(code: code, verifier: verifier)
-        } else if let token = params["access_token"], !token.isEmpty {
-            api.saveTokens(
-                access: token,
-                refresh: params["refresh_token"] ?? "",
-                expiresIn: Int64(params["expires_in"] ?? "") ?? 3600
-            )
         } else {
             api.clearGoogleVerifier()
             throw CamBuzzError("Google sign-in could not be completed. Please try again or use email.")

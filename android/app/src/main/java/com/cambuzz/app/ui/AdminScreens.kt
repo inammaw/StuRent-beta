@@ -812,8 +812,14 @@ fun PlatformScreen(vm: AppViewModel) {
                     Panel {
                         Text("${current.city.ifEmpty { "Campus" }} · ${current.status}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(current.name, style = MaterialTheme.typography.titleLarge)
-                        if (current.website.isNotEmpty()) {
-                            TextButton(onClick = { openUrl(context, current.website) }, contentPadding = PaddingValues(0.dp)) { Text(current.website) }
+                        // Only plain https links without embedded credentials or ports may be
+                        // opened from a stored value (see safeLink in Utils.kt); everything
+                        // else is shown as text but never launched.
+                        val safeWebsite = safeLink(current.website)
+                        if (safeWebsite != null) {
+                            TextButton(onClick = { openUrl(context, safeWebsite) }, contentPadding = PaddingValues(0.dp)) { Text(current.website) }
+                        } else if (current.website.isNotEmpty()) {
+                            Text(current.website, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Text("${current.students} members · ${current.pending} pending applications", style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
