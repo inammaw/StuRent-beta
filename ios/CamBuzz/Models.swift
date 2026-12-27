@@ -83,7 +83,7 @@ func parsePerson(_ o: JSON) -> Person {
         avatar: o.str("avatar"),
         details: o.obj("details")?.stringMap() ?? [:],
         official: o.bool("official"),
-        alumniYear: o.obj("alumni_year") != nil ? o.num("alumni_year") : (isNullValue(o["alumni_year"]) ? nil : o.num("alumni_year")),
+        alumniYear: isNullValue(o["alumni_year"]) ? nil : o.num("alumni_year"),
         studentVerified: o.bool("student_verified")
     )
 }

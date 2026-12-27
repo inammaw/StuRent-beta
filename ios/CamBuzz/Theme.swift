@@ -329,8 +329,8 @@ struct SelectField: View {
                 Text(label).font(.cb(13, .semibold)).foregroundStyle(CB.muted)
             }
             Menu {
-                ForEach(options, id: \.0) { opt in
-                    Button(opt.1) { onSelect(opt.0) }
+                ForEach(options.indices, id: \.self) { index in
+                    Button(options[index].1) { onSelect(options[index].0) }
                 }
             } label: {
                 HStack {

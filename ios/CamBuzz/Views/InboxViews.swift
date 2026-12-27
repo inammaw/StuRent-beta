@@ -75,12 +75,7 @@ struct InboxScreen: View {
                 ForEach(people) { person in
                     let last = lastByKey[person.id]
                     let unread = state.messages.filter { $0.sender == person.id && $0.recipient == me && !$0.seen }.count
-                    let subtitle: String = {
-                        if let body = last?.body, !body.isEmpty { return body }
-                        if let username = person.username, !username.isEmpty { return "@\(username)" }
-                        return "Start a conversation"
-                    }()
-                    threadRow(person: person, title: person.name, subtitle: subtitle, time: last?.time, unread: unread) {
+                    threadRow(person: person, title: person.name, subtitle: threadSubtitle(person: person, last: last), time: last?.time, unread: unread) {
                         vm.openChat(peer: person.id)
                     }
                 }
@@ -92,6 +87,12 @@ struct InboxScreen: View {
         .sheet(isPresented: $newGroup) {
             groupSheet
         }
+    }
+
+    private func threadSubtitle(person: Person, last: Message?) -> String {
+        if let body = last?.body, !body.isEmpty { return body }
+        if let username = person.username, !username.isEmpty { return "@\(username)" }
+        return "Start a conversation"
     }
 
     private func sectionLabel(_ text: String) -> some View {

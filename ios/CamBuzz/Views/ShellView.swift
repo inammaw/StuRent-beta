@@ -1,12 +1,18 @@
 import SwiftUI
 
 private let tabOrder = ["Hive", "Events", "Clubs", "Market", "Inbox"]
-private let tabItems: [(page: String, label: String, icon: String)] = [
-    ("Hive", "My Hive", "house.fill"),
-    ("Events", "Events", "calendar"),
-    ("Clubs", "Clubs", "person.3.fill"),
-    ("Market", "Marketplace", "storefront.fill"),
-    ("Inbox", "Messages", "envelope.fill"),
+private struct TabEntry {
+    let page: String
+    let label: String
+    let icon: String
+}
+
+private let tabItems: [TabEntry] = [
+    TabEntry(page: "Hive", label: "My Hive", icon: "house.fill"),
+    TabEntry(page: "Events", label: "Events", icon: "calendar"),
+    TabEntry(page: "Clubs", label: "Clubs", icon: "person.3.fill"),
+    TabEntry(page: "Market", label: "Marketplace", icon: "storefront.fill"),
+    TabEntry(page: "Inbox", label: "Messages", icon: "envelope.fill"),
 ]
 
 private func tabIndex(_ route: Route) -> Int {

@@ -334,7 +334,7 @@ struct HiveHomeScreen: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    (Text("What’s ").foregroundStyle(CB.ink) + Text("buzzing?").foregroundStyle(CB.purple))
+                    (Text("What’s ").foregroundColor(CB.ink) + Text("buzzing?").foregroundColor(CB.purple))
                         .font(.cb(34, .black))
                         .kerning(-2)
                     Text("\(firstName), see what is buzzing on campus today.")

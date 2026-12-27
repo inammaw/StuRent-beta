@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import AuthenticationServices
 import CryptoKit
+import Security
 
 enum Route: Equatable {
     case tab(String)
@@ -116,13 +117,13 @@ final class AppModel: ObservableObject {
     }
 
     func launch(_ block: @escaping () async throws -> Void) {
-        Task { await perform(block) }
+        Task { await self.perform(block) }
     }
 
     func onForeground() {
         guard phase == "main", api.signedIn, !busy, !refreshing else { return }
         Task {
-            if (try? await refresh(silent: true)) != nil { syncWarning = nil }
+            if (try? await self.refresh(silent: true)) != nil { self.syncWarning = nil }
         }
     }
 
@@ -478,16 +479,16 @@ final class AppModel: ObservableObject {
     func logout() {
         refreshTask?.cancel()
         Task {
-            await api.signOut()
-            resetToWelcome()
+            await self.api.signOut()
+            self.resetToWelcome()
         }
     }
 
     func logoutNow() {
         refreshTask?.cancel()
         Task {
-            await api.signOut()
-            resetToWelcome()
+            await self.api.signOut()
+            self.resetToWelcome()
         }
     }
 
@@ -563,7 +564,7 @@ final class AppModel: ObservableObject {
     }
 
     func checkApplication() {
-        Task { await perform { try await self.doConnect() } }
+        Task { await self.perform { try await self.doConnect() } }
     }
 
     // MARK: - Marks
@@ -575,7 +576,7 @@ final class AppModel: ObservableObject {
 
     func toggleMark(_ post: Post, _ kind: String) {
         Task {
-            await perform {
+            await self.perform {
                 let has = self.hasMark(post.id, kind)
                 let pending = kind == "join" && post.iv("access") == "Approval" && !has
                 let active = !has && !(kind == "join" && self.hasMark(post.id, "pending"))
@@ -724,14 +725,14 @@ final class AppModel: ObservableObject {
         let hasUnread = s.messages.contains { $0.sender == peer && $0.recipient == s.me && !$0.seen }
         guard hasUnread else { return }
         Task {
-            _ = try? await api.apiPost("read", body: ["peer": peer])
-            await afterSave()
+            _ = try? await self.api.apiPost("read", body: ["peer": peer])
+            await self.afterSave()
         }
     }
 
     func deleteMessage(_ id: String) {
         Task {
-            await perform {
+            await self.perform {
                 _ = try await self.api.rest("messages", method: "DELETE", query: "id=eq.\(id)")
                 await self.afterSave()
             }
@@ -746,37 +747,37 @@ final class AppModel: ObservableObject {
         let list = ids.suffix(100).joined(separator: ",")
         Task {
             do {
-                let raw = try await api.rest("chat_reactions", method: "GET", query: "select=student,emoji,message&message=in.(\(list))")
+                let raw = try await self.api.rest("chat_reactions", method: "GET", query: "select=student,emoji,message&message=in.(\(list))")
                 let arr = (try? JSONSerialization.jsonObject(with: Data(raw.utf8))) as? [Any] ?? []
                 var out: [Reaction] = []
                 for item in arr {
                     guard let o = item as? JSON else { continue }
                     out.append(Reaction(message: o.raw("message"), student: o.raw("student"), emoji: o.raw("emoji")))
                 }
-                reactions = out
+                self.reactions = out
             } catch {
-                reactions = []
+                self.reactions = []
             }
         }
     }
 
     func react(_ messageId: String, _ emoji: String) {
         Task {
-            guard let me = state?.me else { return }
-            let mine = reactions.first { $0.message == messageId && $0.student == me }
+            guard let me = self.state?.me else { return }
+            let mine = self.reactions.first { $0.message == messageId && $0.student == me }
             let remove = mine != nil && mine?.emoji == emoji
             do {
                 if remove {
-                    _ = try await api.rest("chat_reactions", method: "DELETE", query: "message=eq.\(messageId)&student=eq.\(me)")
+                    _ = try await self.api.rest("chat_reactions", method: "DELETE", query: "message=eq.\(messageId)&student=eq.\(me)")
                 } else if mine != nil {
-                    _ = try await api.rest("chat_reactions", method: "PATCH", query: "message=eq.\(messageId)&student=eq.\(me)", body: ["emoji": emoji])
+                    _ = try await self.api.rest("chat_reactions", method: "PATCH", query: "message=eq.\(messageId)&student=eq.\(me)", body: ["emoji": emoji])
                 } else {
-                    _ = try await api.rest("chat_reactions", method: "POST", body: ["message": messageId, "emoji": emoji, "student": me], prefer: "return=minimal")
+                    _ = try await self.api.rest("chat_reactions", method: "POST", body: ["message": messageId, "emoji": emoji, "student": me], prefer: "return=minimal")
                 }
-                reactions = reactions.filter { $0.message != messageId || $0.student != me }
-                if !remove { reactions.append(Reaction(message: messageId, student: me, emoji: emoji)) }
+                self.reactions = self.reactions.filter { $0.message != messageId || $0.student != me }
+                if !remove { self.reactions.append(Reaction(message: messageId, student: me, emoji: emoji)) }
             } catch {
-                self.error = message(error)
+                self.error = self.message(error)
             }
         }
     }
@@ -785,7 +786,7 @@ final class AppModel: ObservableObject {
 
     func requestListing(_ post: Post, note: String) {
         Task {
-            await perform {
+            await self.perform {
                 guard let current = self.state else { return }
                 if post.owner == current.me { return }
                 if current.requests.contains(where: { $0.postId == post.id && $0.requesterId == current.me && $0.status != "cancelled" }) { return }
@@ -803,7 +804,7 @@ final class AppModel: ObservableObject {
 
     func decideRequest(postId: String, requestId: String, status: String) {
         Task {
-            await perform {
+            await self.perform {
                 _ = try await self.api.rpc("trade", params: [
                     "listing": postId,
                     "decision": status,
@@ -816,7 +817,7 @@ final class AppModel: ObservableObject {
 
     func community(op: String, subject: String, target: String? = nil, score: Int? = nil) {
         Task {
-            await perform {
+            await self.perform {
                 var params: JSON = ["op": op, "subject": subject]
                 params["target"] = target ?? NSNull()
                 params["score"] = score ?? NSNull()
@@ -833,7 +834,7 @@ final class AppModel: ObservableObject {
 
     func act(_ kind: String, target: String? = nil, post: String? = nil, body: String = "") {
         Task {
-            await perform {
+            await self.perform {
                 guard self.state?.me != nil else { return }
                 let old = (kind == "report" || kind == "comment") ? nil : self.ownActivity(kind, target: target, post: post)
                 if let old {
@@ -894,8 +895,8 @@ final class AppModel: ObservableObject {
 
     func loadPoll(_ postId: String) {
         Task {
-            if let list = try? await fetchPoll(postId) {
-                pollVotes[postId] = list
+            if let list = try? await self.fetchPoll(postId) {
+                self.pollVotes[postId] = list
             }
         }
     }
@@ -911,7 +912,7 @@ final class AppModel: ObservableObject {
 
     func votePoll(_ postId: String, choice: String) {
         Task {
-            await perform {
+            await self.perform {
                 guard let me = self.state?.me else { return }
                 let votes = self.pollVotes[postId] ?? []
                 if let own = votes.first(where: { $0.student == me }) {
@@ -940,7 +941,7 @@ final class AppModel: ObservableObject {
 
     func signOutOtherDevices() {
         Task {
-            await perform {
+            await self.perform {
                 try await self.api.signOutOthers()
                 self.feedback = "Other sessions signed out. Existing tokens expire automatically."
             }

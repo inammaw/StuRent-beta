@@ -24,6 +24,12 @@ private func profileUrl(_ key: String, _ value: String?) -> String? {
     }
 }
 
+struct ProfileLink: Identifiable {
+    let id: String
+    let label: String
+    let url: String
+}
+
 struct InfoTile: View {
     let icon: String
     let label: String
@@ -85,9 +91,9 @@ struct ProfileView: View {
             tabPosts = posts.filter { $0.owner == personId && ($0.kind == "Hive" || $0.kind == "Events") }
         }
         let interests = (person.details["interests"] ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        let links = networkFields.compactMap { key, label -> (String, String, String)? in
-            guard let url = profileUrl(key, person.details[key]) else { return nil }
-            return (key, label, url)
+        let links: [ProfileLink] = networkFields.compactMap { entry in
+            guard let url = profileUrl(entry.0, person.details[entry.0]) else { return nil }
+            return ProfileLink(id: entry.0, label: entry.1, url: url)
         }
 
         return ScrollView {
@@ -172,7 +178,7 @@ struct ProfileView: View {
                     ForEach(portfolioFields, id: \.self) { field in
                         if let value = person.details[field], !value.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(field.prefix(1).uppercased() + field.dropFirst())
+                                Text(String(field.prefix(1)).uppercased() + String(field.dropFirst()))
                                     .font(.cb(13, .semibold)).foregroundStyle(CB.muted)
                                 Text(value).font(.cb(14)).foregroundStyle(CB.ink)
                             }
@@ -210,10 +216,10 @@ struct ProfileView: View {
                     if !links.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
-                                ForEach(links, id: \.0) { _, label, url in
-                                    if let destination = URL(string: url) {
+                                ForEach(links) { link in
+                                    if let destination = URL(string: link.url) {
                                         Link(destination: destination) {
-                                            Text(label)
+                                            Text(link.label)
                                                 .font(.cb(13, .bold))
                                                 .foregroundStyle(CB.ink)
                                                 .padding(.horizontal, 12)
