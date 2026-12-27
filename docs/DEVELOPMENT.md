@@ -24,7 +24,6 @@ The links point to the changes that introduced or revised each feature. Earlier 
 | 10 · Campus Desk | Timetables, grade estimates, attendance planning, community boards, polls and QR event passes expanded the student toolkit. | [Campus Desk](https://github.com/inammaw/StuRent-beta/commit/f745127) |
 | 11 · Multiple colleges | Public college requests, a staffed college picker, a main administrator and one-year campus leadership terms. Membership stays tied to the college ID. | [College control](https://github.com/inammaw/StuRent-beta/commit/a969674) |
 | 12 · Mobile web | The standalone phone packages were withdrawn. Students can use the website on phones and add it to their Home Screen. | [Browser access](../README.md#get-cambuzz) |
-| 13 · Android package | A Trusted Web Activity was regenerated with Bubblewrap: it opens the live site in Chrome, so sign-in, the service worker and the content policy behave exactly as in a browser. It is built and signed locally and still needs its site association deployed before it opens full-screen. | [Android app](MOBILE.md) |
 
 ## How an update ships
 

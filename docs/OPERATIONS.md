@@ -46,10 +46,6 @@ Run `npm test` with Python Playwright installed; the browser tests use Playwrigh
 
 Run verify-access.sql as an administrator in a disposable migrated Supabase project for rollback-only membership checks. The final query should return 0 messages, 0 posts and 1 profile. See SECURITY.md for coverage.
 
-## Android package
-
-`mobile/android` builds the Trusted Web Activity with `npx -y @bubblewrap/cli@1.23.0 build`; it needs a JDK, an Android SDK with `build-tools;36.1.0`, and the signing key referenced by `twa-manifest.json`. Signing keys stay outside the repository and are never committed. Publishing a release requires the APK's signing fingerprint to be listed in `static/.well-known/assetlinks.json` and deployed to the site first — otherwise the app opens with Chrome's address bar. See the Android guide for the full procedure and the key-backup warning.
-
 ## Assets
 
 Social icons from Font Awesome Free by Fonticons, Inc. are licensed under CC BY 4.0 (static/fontawesome-license.txt). DM Sans and Lucide license files accompany the bundled assets. The bee is original SVG artwork. Sample images are from Unsplash. The following IDs correspond to the numbered WebP files at https://images.unsplash.com/photo-ID.

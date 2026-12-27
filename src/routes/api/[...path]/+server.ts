@@ -361,6 +361,11 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           .reverse()
           .map(async (m: Record<string, string>) => ({
             reply: m.reply,
+            audio:
+              m.attachment?.startsWith(m.sender_id + "/") &&
+              /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.m4a$/.test(m.attachment)
+                ? m.attachment
+                : undefined,
             document:
               m.attachment?.startsWith(m.sender_id + "/") &&
               /^[a-f0-9-]{36}\/[a-f0-9-]{36}\.pdf$/.test(m.attachment)
@@ -666,7 +671,22 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     const announcement = b.announcement ? field(b.announcement, 100) : null;
     let attachment: string | null = null;
     const docs = db.storage.from("campus-documents");
-    if (b.image instanceof File && b.image.type === "application/pdf") {
+    if (b.audio instanceof File && b.audio.size) {
+      if (
+        b.audio.size > 3145728 ||
+        (await b.audio.slice(4, 8).text()) !== "ftyp"
+      )
+        reject("Voice message is too long.");
+      attachment = uid + "/" + crypto.randomUUID() + ".m4a";
+      check(
+        (
+          await docs.upload(attachment, b.audio, {
+            contentType: "audio/mp4",
+            upsert: false,
+          })
+        ).error,
+      );
+    } else if (b.image instanceof File && b.image.type === "application/pdf") {
       if (
         b.image.size > 3145728 ||
         (await b.image.slice(0, 5).text()) !== "%PDF-"
@@ -702,8 +722,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     if (sent.error) {
       if (attachment && sent.status >= 400 && sent.status < 600)
         await (
-          attachment.endsWith(".pdf")
-            ? docs.remove([attachment])
+                      attachment.endsWith(".pdf") || attachment.endsWith(".m4a")
+              ? docs.remove([attachment])
             : removeImage(db, attachment, folder + "/chat")
         ).catch(() => console.warn("Attachment cleanup failed"));
       check(sent.error);
