@@ -42,6 +42,9 @@ export type Post = {
 };
 export type Message = {
   announcement?: string;
+  local?: boolean;
+  pending?: boolean;
+  failed?: boolean;
   id: string;
   sender: string;
   document?: string;

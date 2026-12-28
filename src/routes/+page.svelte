@@ -80,6 +80,7 @@
     url,
     type State,
     type Post,
+    type Message,
     type Section,
   } from "../lib/project";
   import Card from "../lib/Card.svelte";
@@ -134,6 +135,8 @@
     historyBox = $state<HTMLDivElement | null>(null);
   let client = $state.raw<SupabaseClient>(null!),
     channel: RealtimeChannel | undefined,
+    chatChannel: RealtimeChannel | undefined,
+    chatSeq = 0,
     reduced = $state(false),
     offline = $state(false),
     application = $state<{
@@ -1101,6 +1104,14 @@
     syncWarning = "";
     lastSync = Date.now();
     enrolling = !!next.enroll;
+    if (!next.enroll) {
+      const kept =
+        hive && !hive.demo && hive.me === next.me
+          ? hive.messages.filter((m) => m.local)
+          : [];
+      if (kept.length)
+        next.messages = orderMessages([...next.messages, ...kept]);
+    }
     hive = enrolling ? null : next;
     if (enrolling) {
       if (dialog?.open) dialog.close();
@@ -1150,12 +1161,26 @@
     }
     if (!hive) return;
     if (!channel) {
-      channel = client
-        .channel("hive")
-        .on("postgres_changes", { event: "*", schema: "public" }, () => {
-          scheduleRefresh();
-        })
-        .subscribe();
+      // Messages have their own targeted subscription in subscribeChat().
+      // Other campus tables still trigger the normal debounced refresh.
+      const tables = [
+        "posts",
+        "profiles",
+        "club_members",
+        "likes",
+        "event_rsvps",
+        "post_saves",
+        "activity",
+        "market_requests",
+      ];
+      let next = client.channel("hive");
+      for (const table of tables)
+        next = next.on(
+          "postgres_changes",
+          { event: "*", schema: "public", table },
+          () => scheduleRefresh(),
+        );
+      channel = next.subscribe();
     }
   }
   function demo() {
@@ -1173,6 +1198,13 @@
       await client.removeChannel(channel);
       channel = undefined;
     }
+    if (chatChannel) {
+      const old = chatChannel;
+      chatChannel = undefined;
+      void client.removeChannel(old);
+    }
+    pendingSends.clear();
+    threadTargets.clear();
     if (!hive?.demo) {
       if (
         "serviceWorker" in navigator &&
@@ -1357,7 +1389,10 @@
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       reduced = motion.matches;
-      if (offline && navigator.onLine) scheduleRefresh();
+      if (offline && navigator.onLine) {
+        scheduleRefresh();
+        if (peer || room) queueThread(peer || room, !!room);
+      }
       offline = !navigator.onLine;
     };
     update();
@@ -1391,7 +1426,10 @@
     void loadProviders();
     motion.addEventListener("change", update);
     const resume = () => {
-      if (!document.hidden && hive && !hive.demo) scheduleRefresh();
+      if (document.hidden || !hive || hive.demo) return;
+      if (peer || room) queueThread(peer || room, !!room);
+      if (peer) markRead(peer);
+      scheduleRefresh();
     };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("online", update);
@@ -1471,6 +1509,11 @@
       window.removeEventListener("online", update);
       window.removeEventListener("offline", update);
       if (channel) client.removeChannel(channel);
+      if (chatChannel) client.removeChannel(chatChannel);
+      clearTimeout(threadTimer);
+      threadTargets.clear();
+      for (const timer of readTimers.values()) clearTimeout(timer);
+      readTimers.clear();
     };
   });
   async function change(
@@ -1485,13 +1528,19 @@
       persist();
     } else {
       const saved = await api(action, body);
-      if (action === "message" && saved.message)
-        void client.functions
-          .invoke("campus-push", {
-            body: { action: "notify", message: saved.message },
-          })
-          .catch(() => {});
-      await afterSave();
+      if (action === "message") {
+        if (saved.record) {
+          mergeMessages([saved.record]);
+          await tick();
+          if (historyBox) historyBox.scrollTop = historyBox.scrollHeight;
+        } else await afterSave();
+        if (saved.message)
+          void client.functions
+            .invoke("campus-push", {
+              body: { action: "notify", message: saved.message },
+            })
+            .catch(() => {});
+      } else await afterSave();
     }
   }
   function toggle(p: Post, k: string) {
@@ -1743,20 +1792,284 @@
     if (club) room = id;
     else {
       peer = id;
-      if (
-        messages.some(
-          (m) => m.sender === id && m.recipient === hive?.me && !m.seen,
-        )
-      )
-        run(() =>
-          change("read", { peer: id }, (v) =>
-            v.messages.forEach((m) => {
-              if (m.sender === id) m.seen = true;
-            }),
-          ),
-        );
+      markRead(id);
     }
     link();
+  }
+  type PendingSend = {
+    id: string;
+    body: string;
+    peer?: string;
+    room?: string;
+    reply?: string;
+    file?: File;
+    preview?: string;
+  };
+  const pendingSends = new Map<string, PendingSend>();
+  const readTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const threadTargets = new Map<string, { peer?: string; room?: string }>();
+  let threadTimer: ReturnType<typeof setTimeout> | undefined;
+  function orderMessages(list: Message[]) {
+    return list.sort(
+      (a, b) => a.time - b.time || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  }
+  function markRead(id: string) {
+    if (!hive || hive.demo || offline || !id) return;
+    const me = hive.me;
+    for (const m of hive.messages)
+      if (m.sender === id && m.recipient === me) m.seen = true;
+    if (readTimers.has(id)) return;
+    readTimers.set(
+      id,
+      setTimeout(() => {
+        readTimers.delete(id);
+        void api("read", { peer: id }).catch(() => {});
+      }, 120),
+    );
+  }
+  function queueThread(id: string, club = false) {
+    if (!hive || hive.demo || !client || !id) return;
+    threadTargets.set(
+      (club ? "room:" : "peer:") + id,
+      club ? { room: id } : { peer: id },
+    );
+    if (threadTimer) return;
+    threadTimer = setTimeout(() => void flushThreads(), 60);
+  }
+  async function flushThreads() {
+    threadTimer = undefined;
+    if (!hive || hive.demo || !client) {
+      threadTargets.clear();
+      return;
+    }
+    const targets = [...threadTargets.values()];
+    threadTargets.clear();
+    const me = hive.me;
+    await Promise.all(
+      targets.map(async (t) => {
+        try {
+          const result = await api(
+            t.room
+              ? "thread?room=" + encodeURIComponent(t.room)
+              : "thread?peer=" + encodeURIComponent(t.peer || ""),
+          );
+          if (!hive || hive.demo || hive.me !== me) return;
+          mergeMessages(result.messages || []);
+        } catch {
+          // A later event or the periodic sync will retry this thread.
+        }
+      }),
+    );
+  }
+  function mergeMessages(incoming: Message[]) {
+    if (!hive || hive.demo) return;
+    const me = hive.me;
+    const list = hive.messages;
+    const index = new Map(list.map((m) => [m.id, m]));
+    let touched = false;
+    let readFrom = "";
+    for (const m of incoming) {
+      const known = index.get(m.id);
+      if (known) {
+        if (
+          known.seen !== m.seen ||
+          known.body !== m.body ||
+          known.time !== m.time ||
+          known.image !== m.image ||
+          known.document !== m.document ||
+          (known.reply || "") !== (m.reply || "")
+        ) {
+          Object.assign(known, m, {
+            local: undefined,
+            pending: undefined,
+            failed: undefined,
+          });
+          touched = true;
+        }
+        continue;
+      }
+      if (m.sender === me) {
+        let job: PendingSend | undefined;
+        for (const candidate of pendingSends.values()) {
+          const local = index.get(candidate.id);
+          if (
+            local?.pending &&
+            candidate.body === m.body &&
+            candidate.peer === (m.recipient || undefined) &&
+            candidate.room === (m.club || undefined) &&
+            (candidate.reply || "") === (m.reply || "")
+          ) {
+            job = candidate;
+            break;
+          }
+        }
+        const local = job ? index.get(job.id) : undefined;
+        if (job && local) {
+          const old = local.image;
+          Object.assign(local, m, {
+            local: undefined,
+            pending: undefined,
+            failed: undefined,
+          });
+          if (job.preview && old?.startsWith("blob:"))
+            URL.revokeObjectURL(old);
+          pendingSends.delete(job.id);
+          touched = true;
+          continue;
+        }
+      }
+      const row: Message = m;
+      delete row.local;
+      delete row.pending;
+      delete row.failed;
+      list.push(row);
+      index.set(row.id, row);
+      touched = true;
+      if (
+        !row.club &&
+        row.sender !== me &&
+        row.recipient === me &&
+        row.sender === peer
+      )
+        readFrom = row.sender;
+    }
+    if (!touched) return;
+    orderMessages(list);
+    if (readFrom) markRead(readFrom);
+  }
+  function chatRooms() {
+    if (!hive) return [];
+    const me = hive.me;
+    const ids = new Set<string>();
+    for (const p of hive.posts)
+      if (p.kind === "Clubs" && (p.owner === me || has(hive, p, "join")))
+        ids.add(p.id);
+    for (const m of hive.marks)
+      if (m.uid === me && m.role === "leader") ids.add(m.post);
+    return [...ids];
+  }
+  const chatKey = $derived(
+    hive && !hive.demo && client ? hive.me + "|" + chatRooms().join(",") : "",
+  );
+  function subscribeChat() {
+    if (!client || !hive || hive.demo) return;
+    const old = chatChannel;
+    chatChannel = undefined;
+    if (old) void client.removeChannel(old);
+    const uid = hive.me;
+    const rooms = chatRooms();
+    const onEvent = (payload: {
+      new?: Record<string, string>;
+      old?: Record<string, string>;
+    }) => {
+      const row = payload.new || payload.old;
+      if (!row) return;
+      if (row.club_id) queueThread(row.club_id, true);
+      else {
+        const other =
+          row.sender_id === uid ? row.recipient_id : row.sender_id;
+        if (other) queueThread(other);
+      }
+    };
+    let next = client.channel("chat:" + uid + ":" + ++chatSeq);
+    for (const event of ["INSERT", "UPDATE"] as const) {
+      for (const column of ["recipient_id", "sender_id"]) {
+        next = next.on(
+          "postgres_changes",
+          {
+            event,
+            schema: "public",
+            table: "messages",
+            filter: column + "=eq." + uid,
+          },
+          onEvent,
+        );
+      }
+      if (rooms.length)
+        next = next.on(
+          "postgres_changes",
+          {
+            event,
+            schema: "public",
+            table: "messages",
+            filter: "club_id=in.(" + rooms.join(",") + ")",
+          },
+          onEvent,
+        );
+    }
+    chatChannel = next.subscribe();
+  }
+  $effect(() => {
+    if (!chatKey) {
+      if (chatChannel && client) {
+        const old = chatChannel;
+        chatChannel = undefined;
+        void client.removeChannel(old);
+      }
+      return;
+    }
+    subscribeChat();
+  });
+  async function deliver(job: PendingSend) {
+    if (!hive || hive.demo) return;
+    const me = hive.me;
+    const local = hive.messages.find((m) => m.id === job.id);
+    if (local) {
+      local.pending = true;
+      local.failed = false;
+    }
+    const data = new FormData();
+    data.set("body", job.body);
+    if (job.peer) data.set("peer", job.peer);
+    if (job.room) data.set("post", job.room);
+    if (job.reply) data.set("reply", job.reply);
+    if (job.file) data.set("image", job.file);
+    try {
+      const saved = await api("message", data);
+      if (saved.message)
+        void client.functions
+          .invoke("campus-push", {
+            body: { action: "notify", message: saved.message },
+          })
+          .catch(() => {});
+      if (!hive || hive.me !== me) return;
+      const stillLocal = hive.messages.find((m) => m.id === job.id);
+      if (stillLocal) {
+        if (saved.record) {
+          const old = stillLocal.image;
+          Object.assign(stillLocal, saved.record, {
+            local: undefined,
+            pending: undefined,
+            failed: undefined,
+          });
+          if (job.preview && old?.startsWith("blob:"))
+            URL.revokeObjectURL(old);
+        } else {
+          stillLocal.pending = false;
+          queueThread(job.room || job.peer || "", !!job.room);
+        }
+      }
+      pendingSends.delete(job.id);
+      await tick();
+      if (historyBox) historyBox.scrollTop = historyBox.scrollHeight;
+    } catch {
+      if (!hive || hive.me !== me) return;
+      const stillLocal = hive.messages.find((m) => m.id === job.id);
+      if (stillLocal) {
+        stillLocal.pending = false;
+        stillLocal.failed = true;
+      }
+    }
+  }
+  function retryMessage(m: Message) {
+    const job = pendingSends.get(m.id);
+    if (!job || !hive || hive.demo) return;
+    if (offline) {
+      notice = "Offline. Reconnect to retry your message.";
+      return;
+    }
+    void deliver(job);
   }
   async function send() {
     const pdf = file?.type === "application/pdf";
@@ -1775,39 +2088,78 @@
     const to = peer || undefined,
       group = room || undefined;
     failed = false;
-    const data = new FormData();
-    data.set("body", body);
-    if (to) data.set("peer", to);
-    if (group) data.set("post", group);
-    if (reply) data.set("reply", reply);
-    if (file) data.set("image", file);
-    try {
-      const image =
-        hive?.demo && file && !pdf ? await preview(file) : undefined;
-      await change("message", data, (v) =>
-        v.messages.push({
-          id: crypto.randomUUID(),
-          body,
-          sender: v.me,
-          reply: sentReply,
-          image,
-          recipient: to,
-          club: group,
-          time: Date.now(),
-          seen: false,
-        }),
-      );
-    } catch (e) {
-      if (draftKey === hive?.me + "/" + (peer || room)) failed = true;
-      throw e;
+    if (hive?.demo) {
+      const data = new FormData();
+      data.set("body", body);
+      if (to) data.set("peer", to);
+      if (group) data.set("post", group);
+      if (sentReply) data.set("reply", sentReply);
+      if (sentFile) data.set("image", sentFile);
+      try {
+        const image = sentFile && !pdf ? await preview(sentFile) : undefined;
+        await change("message", data, (v) =>
+          v.messages.push({
+            id: crypto.randomUUID(),
+            body,
+            sender: v.me,
+            reply: sentReply,
+            image,
+            recipient: to,
+            club: group,
+            time: Date.now(),
+            seen: false,
+          }),
+        );
+      } catch (e) {
+        if (draftKey === hive?.me + "/" + (peer || room)) failed = true;
+        throw e;
+      }
+      if (drafts.get(draftKey) === sentDraft) drafts.delete(draftKey);
+      if (draftKey !== hive?.me + "/" + (peer || room)) return;
+      if (file === sentFile) file = undefined;
+      if (reply === sentReply) reply = "";
+      if (draft === sentDraft) draft = "";
+      await tick();
+      if (historyBox) historyBox.scrollTop = historyBox.scrollHeight;
+      return;
     }
+    if (!hive) return;
+    const current = hive;
+    const id = "local-" + crypto.randomUUID();
+    const previewUrl =
+      sentFile && !pdf ? URL.createObjectURL(sentFile) : undefined;
+    current.messages.push({
+      id,
+      local: true,
+      pending: true,
+      body,
+      sender: current.me,
+      reply: sentReply || undefined,
+      image: previewUrl,
+      recipient: to,
+      club: group,
+      time: Date.now(),
+      seen: false,
+    });
+    const job: PendingSend = {
+      id,
+      body,
+      peer: to,
+      room: group,
+      reply: sentReply || undefined,
+      file: sentFile,
+      preview: previewUrl,
+    };
+    pendingSends.set(id, job);
     if (drafts.get(draftKey) === sentDraft) drafts.delete(draftKey);
-    if (draftKey !== hive?.me + "/" + (peer || room)) return;
-    if (file === sentFile) file = undefined;
-    if (reply === sentReply) reply = "";
-    if (draft === sentDraft) draft = "";
+    if (draftKey === current.me + "/" + (peer || room)) {
+      if (file === sentFile) file = undefined;
+      if (reply === sentReply) reply = "";
+      if (draft === sentDraft) draft = "";
+    }
     await tick();
     if (historyBox) historyBox.scrollTop = historyBox.scrollHeight;
+    void deliver(job);
   }
   let me = $derived(peopleById.get(hive?.me || ""));
   let posts = $derived((hive?.posts || []).filter((p) => !p.privateGroup));
@@ -2208,7 +2560,10 @@
   type Reaction = { student: string; emoji: string; message: string };
   let reactions = $state<Reaction[]>([]);
   $effect(() => {
-    const ids = conversation.slice(-messageLimit).map((m) => m.id);
+    const ids = conversation
+      .slice(-messageLimit)
+      .map((m) => m.id)
+      .filter((id) => !id.startsWith("local-"));
     if (fixture) return;
     reactions = [];
     let alive = true;
@@ -3295,6 +3650,8 @@
                                 mine: isMine,
                                 continued,
                                 tail: groupEnd,
+                                pending: m.pending,
+                                failed: m.failed,
                                 announcement: !!m.announcement,
                               },
                             ]}
@@ -3353,7 +3710,22 @@
                                 <time datetime={new Date(m.time).toISOString()}>
                                   {short(m.time)}
                                 </time>
-                                {#if isMine}<span
+                                {#if isMine && m.pending}<span
+                                    class="delivery pending"
+                                    title="Sending…"
+                                    aria-label="Sending"
+                                    >…</span
+                                  >{:else if isMine && m.failed}<button
+                                    type="button"
+                                    class="delivery failed"
+                                    title="Not sent. Tap to retry"
+                                    aria-label="Not sent. Tap to retry"
+                                    onclick={(e) => {
+                                      e.stopPropagation();
+                                      retryMessage(m);
+                                    }}
+                                    >Retry</button
+                                  >{:else if isMine}<span
                                     class={["delivery", { seen: m.seen }]}
                                     title={m.seen ? "Read" : "Sent"}
                                     aria-label={m.seen ? "Read" : "Sent"}
@@ -3363,7 +3735,7 @@
                               </span>
                             </div>
                           </div>
-                          {#if hive && (hasReactions || reactionMenu === m.id)}
+                          {#if hive && !m.local && (hasReactions || reactionMenu === m.id)}
                             <div class="buzz-react">
                               {#each ["👍", "❤️", "😂", "🎉", "😮", "🙏"] as emoji}
                                 {const count = $derived(
@@ -3382,7 +3754,7 @@
                           {/if}
                         </div>
                         <div class="msg-tools" role="toolbar" aria-label="Message actions">
-                          {#if hive}
+                          {#if hive && !m.local}
                             <button
                               {@attach hint}
                               aria-label="React to message"

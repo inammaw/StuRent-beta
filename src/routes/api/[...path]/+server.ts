@@ -415,19 +415,30 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     check(owner.error);
     if (!owner.data) reject("Campus approval required.", 403);
     const campus = owner.data.college_id;
-    const rows = await db
-      .rpc("chat_window", { active_thread: room || peer, depth: 60 })
+    // One indexed read for this conversation only. RLS still filters rows.
+    const base = db
+      .from("messages")
+      .select("*")
       .order("created_at", { ascending: false })
-      .order("id")
-      .range(0, 200);
+      .order("id", { ascending: false })
+      .limit(60);
+    const rows = room
+      ? await base.eq("club_id", room)
+      : await base
+          .is("club_id", null)
+          .or(
+            "and(sender_id.eq." +
+              uid +
+              ",recipient_id.eq." +
+              peer +
+              "),and(sender_id.eq." +
+              peer +
+              ",recipient_id.eq." +
+              uid +
+              ")",
+          );
     check(rows.error);
-    const list = (rows.data || [])
-      .filter((m: Record<string, string>) =>
-        room
-          ? m.club_id === room
-          : !m.club_id && (m.sender_id === peer || m.recipient_id === peer),
-      )
-      .reverse();
+    const list = (rows.data || []).slice().reverse();
     return c.json({
       messages: await Promise.all(
         list.map((m: Record<string, string>) => shapeMessage(m, campus)),
@@ -756,7 +767,8 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         club_id: b.post || null,
         body,
       })
-      .select("id");
+      .select("*")
+      .single();
     if (sent.error) {
       if (attachment && sent.status >= 400 && sent.status < 600)
         await (
@@ -768,7 +780,10 @@ api.on(["GET", "POST"], "/:action", async (c) => {
     }
     return c.json({
       ok: true,
-      message: b.peer ? sent.data?.[0]?.id : undefined,
+      message: b.peer ? sent.data?.id : undefined,
+      record: sent.data
+        ? await shapeMessage(sent.data as Record<string, string>, college_id)
+        : undefined,
     });
   } else if (action === "read") {
     check(

@@ -2703,6 +2703,27 @@ label.image-pick {
 .delivery.seen {
   color: #135946;
 }
+.delivery.pending {
+  letter-spacing: 0;
+  opacity: 0.75;
+}
+.delivery.failed {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #972715;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.night .delivery.failed {
+  color: #ffb4a8;
+}
+.bubble.failed {
+  border-color: #97271566;
+}
 @media (max-width: 760px) {
   body:has(.chat.opened) .bar .tools .profile {
     min-height: 42px;
