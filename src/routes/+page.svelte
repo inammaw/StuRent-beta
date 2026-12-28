@@ -310,7 +310,7 @@
     if (!bitmap)
       throw Error("This image cannot be opened. Please choose another.");
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 1440 / Math.max(bitmap.width, bitmap.height));
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const context = canvas.getContext("2d");
@@ -319,7 +319,7 @@
     const blob =
       context &&
       (await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/webp", 0.88),
+        canvas.toBlob(resolve, "image/webp", 0.82),
       ));
     if (!blob || blob.size > budget)
       throw Error("Choose a smaller photo and try again.");

@@ -22,7 +22,10 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import sharp from "sharp";
 import { HTTPException } from "hono/http-exception";
 const Bucket = env.B2_BUCKET;
-const Endpoint = env.B2_ENDPOINT || "https://s3.eu-central-003.backblazeb2.com";
+const rawEndpoint = env.B2_ENDPOINT || "s3.eu-central-003.backblazeb2.com";
+const Endpoint = rawEndpoint.startsWith("http")
+  ? rawEndpoint
+  : "https://" + rawEndpoint;
 const storage =
   Bucket && env.B2_KEY_ID && env.B2_APPLICATION_KEY
     ? new S3Client({
@@ -45,11 +48,17 @@ export async function upload(db: SupabaseClient, file: File, folder: string) {
     throw new HTTPException(400, {
       message: "Choose a JPEG, PNG or WebP image up to 25 megapixels.",
     });
+  const isChat = folder.endsWith("/chat");
   const Key = folder + (storage ? "/" : "/sb-") + crypto.randomUUID() + ".webp";
+  // Chat photos sit in phone bubbles, so 1280 px is sharp enough.
+  // WebP quality 76 keeps each photo near 60-140 KB with little visible loss.
   const Body = await image
     .rotate()
-    .resize(1440, 1440, { fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 82 })
+    .resize(isChat ? 1280 : 1440, isChat ? 1280 : 1440, {
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .webp({ quality: isChat ? 76 : 80, effort: 5, smartSubsample: true })
     .toBuffer();
   if (!storage) {
     const { error } = await db.storage

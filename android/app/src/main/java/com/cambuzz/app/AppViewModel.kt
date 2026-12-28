@@ -1085,7 +1085,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         job.attachmentUri != null -> {
                             val type = ctx.contentResolver.getType(job.attachmentUri)
                             val attach = if (type == "application/pdf") ImageUtil.preparePdf(ctx, job.attachmentUri)
-                            else ImageUtil.prepare(ctx, job.attachmentUri, maxSide = 1440, budget = 2_500_000)
+                            else ImageUtil.prepare(ctx, job.attachmentUri, maxSide = 1280, budget = 1_200_000)
                             api.apiMultipart("message", fields, mapOf("image" to attach))
                         }
                         else -> api.apiMultipart("message", fields)
