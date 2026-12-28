@@ -13,7 +13,15 @@ const adapter = process.env.VERCEL ? vercelAdapter() : nodeAdapter();
 // src/lib/project.ts and the storage endpoint in src/lib/server/media.ts.
 const supabase =
   process.env.VITE_SUPABASE_URL || "https://fflzxjtlrknrpyxndvfk.supabase.co";
-const b2 = process.env.B2_ENDPOINT || "https://s3.eu-central-003.backblazeb2.com";
+// S3 links use a bucket subdomain (bucket.s3.region.backblazeb2.com).
+// Allow both the bare endpoint host and any bucket subdomain of it.
+const b2Host = (
+  process.env.B2_ENDPOINT || "s3.eu-central-003.backblazeb2.com"
+)
+  .replace(/^https?:\/\//, "")
+  .replace(/\/.*$/, "");
+const b2 = ("https://" + b2Host) as Source;
+const b2Files = ("https://*." + b2Host) as Source;
 const realtime = supabase.replace(/^http/, "ws");
 
 // SvelteKit's own directive vocabulary: unquoted keywords (`self`, `none`) and
@@ -21,7 +29,7 @@ const realtime = supabase.replace(/^http/, "ws");
 type Directives = NonNullable<Config["csp"]>["directives"];
 type Source = NonNullable<NonNullable<Directives>["connect-src"]>[number];
 
-const connect = [supabase, realtime, b2] as Source[];
+const connect = [supabase, realtime, b2, b2Files] as Source[];
 
 export default defineConfig({
   plugins: [
@@ -40,7 +48,14 @@ export default defineConfig({
           // to the theme script in src/app.html.
           "script-src": ["self"],
           "style-src": ["self", "unsafe-inline"],
-          "img-src": ["self", "blob:", "data:", supabase as Source, b2 as Source],
+          "img-src": [
+            "self",
+            "blob:",
+            "data:",
+            supabase as Source,
+            b2,
+            b2Files,
+          ],
           "font-src": ["self"],
           "connect-src": ["self", ...connect],
           "worker-src": ["self"],
