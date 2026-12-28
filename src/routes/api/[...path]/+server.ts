@@ -73,7 +73,11 @@ function sameMinute(a: string, b?: string | null) {
     Math.floor(ta / 60000) === Math.floor(tb / 60000)
   );
 }
-async function shapeMessage(m: Record<string, string>, college_id: string) {
+async function shapeMessage(
+  m: Record<string, string>,
+  college_id: string,
+  urls?: Map<string, string>,
+) {
   return {
     reply: m.reply,
     audio:
@@ -89,6 +93,7 @@ async function shapeMessage(m: Record<string, string>, college_id: string) {
     image: await readImage(
       m.attachment,
       college_id + "/" + m.sender_id + "/chat",
+      urls,
     ),
     id: m.id,
     sender: m.sender_id,
@@ -320,6 +325,9 @@ api.on(["GET", "POST"], "/:action", async (c) => {
         p.image_path,
         ...extraPaths(p.info),
       ]),
+      ...(messages.data || []).map(
+        (m: Record<string, string>) => m.attachment,
+      ),
     ]);
     return c.json({
       privateFields: hidden.data?.fields || {},
@@ -387,7 +395,9 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       messages: await Promise.all(
         (messages.data || [])
           .reverse()
-          .map((m: Record<string, string>) => shapeMessage(m, college_id)),
+          .map((m: Record<string, string>) =>
+            shapeMessage(m, college_id, covers),
+          ),
       ),
       marks: marks.flatMap((result, i) =>
         (result.data || []).map((m) => ({
@@ -439,9 +449,15 @@ api.on(["GET", "POST"], "/:action", async (c) => {
           );
     check(rows.error);
     const list = (rows.data || []).slice().reverse();
+    const chatUrls = await signCovers(
+      db,
+      list.map((m: Record<string, string>) => m.attachment),
+    );
     return c.json({
       messages: await Promise.all(
-        list.map((m: Record<string, string>) => shapeMessage(m, campus)),
+        list.map((m: Record<string, string>) =>
+          shapeMessage(m, campus, chatUrls),
+        ),
       ),
     });
   }
@@ -782,7 +798,13 @@ api.on(["GET", "POST"], "/:action", async (c) => {
       ok: true,
       message: b.peer ? sent.data?.id : undefined,
       record: sent.data
-        ? await shapeMessage(sent.data as Record<string, string>, college_id)
+        ? await shapeMessage(
+            sent.data as Record<string, string>,
+            college_id,
+            await signCovers(db, [
+              (sent.data as Record<string, string>).attachment,
+            ]),
+          )
         : undefined,
     });
   } else if (action === "read") {

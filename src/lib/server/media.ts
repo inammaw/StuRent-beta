@@ -36,8 +36,7 @@ const storage =
     : null;
 export const enabled = !!storage;
 export async function upload(db: SupabaseClient, file: File, folder: string) {
-  if (!storage && folder.endsWith("/chat"))
-    throw new HTTPException(503, { message: "Storage is unavailable" });
+  // Chat photos use the private Supabase image bucket when object storage is not set.
   const image = sharp(Buffer.from(await file.arrayBuffer()), {
     limitInputPixels: 25000000,
   });

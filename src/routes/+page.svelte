@@ -2057,7 +2057,7 @@
     try {
       // Phone photos are often over the 4.5 MB host limit. Shrink them first.
       if (job.file && job.file.type !== "application/pdf")
-        await fitUpload(data, "image", 3_000_000);
+        await fitUpload(data, "image", 2_500_000);
       const saved = await api("message", data, 60000);
       if (saved.message)
         void client.functions
@@ -3927,9 +3927,7 @@
                         type="file"
                         accept={hive.demo
                           ? "image/jpeg,image/png,image/webp"
-                          : hive.media
-                            ? "image/jpeg,image/png,image/webp,application/pdf"
-                            : "application/pdf"}
+                          : "image/jpeg,image/png,image/webp,application/pdf"}
                         onchange={(e) => {
                           file = e.currentTarget.files?.[0];
                           e.currentTarget.value = "";
