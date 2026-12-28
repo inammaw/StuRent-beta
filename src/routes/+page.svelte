@@ -1021,7 +1021,7 @@
       busy = false;
     }
   }
-  async function api(action: string, body?: object) {
+  async function api(action: string, body?: object, timeout = 18000) {
     const {
       data: { session },
     } = await client.auth.getSession();
@@ -1034,7 +1034,7 @@
         ...(form ? {} : { "Content-Type": "application/json" }),
       },
       body: form ? body : JSON.stringify(body),
-      signal: AbortSignal.timeout(18000),
+      signal: AbortSignal.timeout(timeout),
     });
     if (response.status === 413)
       throw Error("Choose an image smaller than 8 MB.");
@@ -2055,7 +2055,10 @@
     if (job.reply) data.set("reply", job.reply);
     if (job.file) data.set("image", job.file);
     try {
-      const saved = await api("message", data);
+      // Phone photos are often over the 4.5 MB host limit. Shrink them first.
+      if (job.file && job.file.type !== "application/pdf")
+        await fitUpload(data, "image", 3_000_000);
+      const saved = await api("message", data, 60000);
       if (saved.message)
         void client.functions
           .invoke("campus-push", {

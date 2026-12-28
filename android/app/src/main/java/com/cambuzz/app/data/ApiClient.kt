@@ -22,6 +22,9 @@ data class UploadFile(val bytes: ByteArray, val mime: String, val name: String)
 
 class ApiClient(context: Context) {
     companion object {
+        // One lock for the whole process, so the app and the alert service never
+        // refresh the same sign-in token at the same time.
+        private val sessionLock = Any()
         // Same hosted backends that the web version uses.
         const val SUPABASE_URL = "https://fflzxjtlrknrpyxndvfk.supabase.co"
         const val SUPABASE_KEY = "sb_publishable_2xClmLuSsQXLnMAqLeeZSw_ywQcb-5i"
@@ -247,19 +250,32 @@ class ApiClient(context: Context) {
     }
 
     fun refreshIfNeeded() {
-        if (accessToken == null) throw ApiException("Sign in again to continue.", 401)
-        if (System.currentTimeMillis() < expiresAt - 60000L) return
-        val rt = refreshToken ?: throw ApiException("Sign in again to continue.", 401)
-        val req = Request.Builder()
-            .url("$SUPABASE_URL/auth/v1/token?grant_type=refresh_token")
-            .header("apikey", SUPABASE_KEY)
-            .post(jsonBody(JSONObject().put("refresh_token", rt)))
-            .build()
-        try {
-            saveSession(JSONObject(exec(req)))
-        } catch (_: Exception) {
-            clearSession()
-            throw ApiException("Sign in again to continue.", 401)
+        synchronized(sessionLock) {
+            // The store is the shared copy. Use a token another client already refreshed.
+            if (store.plainString("user_id", null) == null) {
+                accessToken = null
+                refreshToken = null
+                expiresAt = 0L
+                throw ApiException("Sign in again to continue.", 401)
+            }
+            store.secret("access_token")?.let { accessToken = it }
+            store.secret("refresh_token")?.let { refreshToken = it }
+            val savedExpiry = store.plainLong("expires_at", 0L)
+            if (savedExpiry > expiresAt) expiresAt = savedExpiry
+            if (accessToken == null) throw ApiException("Sign in again to continue.", 401)
+            if (System.currentTimeMillis() < expiresAt - 60000L) return
+            val rt = refreshToken ?: throw ApiException("Sign in again to continue.", 401)
+            val req = Request.Builder()
+                .url("$SUPABASE_URL/auth/v1/token?grant_type=refresh_token")
+                .header("apikey", SUPABASE_KEY)
+                .post(jsonBody(JSONObject().put("refresh_token", rt)))
+                .build()
+            try {
+                saveSession(JSONObject(exec(req)))
+            } catch (_: Exception) {
+                clearSession()
+                throw ApiException("Sign in again to continue.", 401)
+            }
         }
     }
 

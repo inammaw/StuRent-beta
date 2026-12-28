@@ -67,6 +67,8 @@ import androidx.compose.material.icons.filled.Store
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -141,7 +143,8 @@ fun MainShell(vm: AppViewModel) {
         topBar = { AppTopBar(vm) },
         bottomBar = { if (vm.route !is Route.Chat) AppBottomBar(vm) },
     ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
+        // Keep the chat input above the keyboard when it opens.
+        Column(Modifier.padding(padding).consumeWindowInsets(padding).imePadding().fillMaxSize()) {
             if (vm.syncWarning != null) SyncBanner(vm.syncWarning ?: "", onRetry = { vm.manualRefresh() })
             if (vm.error != null) ErrorBanner(vm.error ?: "", onDismiss = { vm.clearError() })
             if (vm.notice != null) NoticeBanner(vm.notice ?: "", onDismiss = { vm.clearNotice() })

@@ -11,8 +11,8 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         try {
-            val notifyPrefs = context.getSharedPreferences("cambuzz_notify", Context.MODE_PRIVATE)
-            if (!notifyPrefs.getBoolean("enabled", true)) return
+            val prefs = context.getSharedPreferences("cambuzz_prefs", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("notifications", true)) return
             if (!NotifyCenter.allowed(context)) return
             if (!ApiClient(context).signedIn) return
             AlertService.start(context)
