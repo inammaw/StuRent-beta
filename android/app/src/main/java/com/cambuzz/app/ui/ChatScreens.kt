@@ -348,13 +348,14 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
             ((m.announcement ?: "") + " " + m.body).lowercase().contains(needle)
     }
     val visible = filtered.takeLast(limit)
-    val ids = visible.map { it.id }
+    val ids = visible.filter { !it.local }.map { it.id }
     LaunchedEffect(ids.joinToString(",")) { vm.loadReactions(ids) }
-    // Live thread: a small read every 2 seconds updates messages, seen ticks and read marks.
+    // Realtime updates arrive at once. The small thread read is the fallback
+    // and runs less often while the Realtime socket is connected.
     LaunchedEffect(peer, room) {
         if (vm.foreground) vm.pollThread(peer, room)
         while (true) {
-            delay(2_000)
+            delay(if (vm.realtimeConnected) 8_000L else 2_000L)
             if (vm.foreground) vm.pollThread(peer, room)
         }
     }
@@ -379,7 +380,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
     var recordingSeconds by remember { mutableIntStateOf(0) }
 
     fun sendDraft() {
-        if (vm.busy || (draft.isBlank() && attachment == null)) return
+        if (draft.isBlank() && attachment == null) return
         vm.sendMessage(draft, peer, room, replyTo, attachment) {
             draft = ""
             replyTo = null
@@ -446,7 +447,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
         cameraUri = null
-        if (ok && uri != null && !vm.busy) {
+        if (ok && uri != null) {
             vm.sendMessage("", peer, room, replyTo, uri) { replyTo = null }
         }
     }
@@ -659,7 +660,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                 Surface(
                                     shape = bubbleShape,
                                     color = if (mine) YellowSoft else MaterialTheme.colorScheme.surface,
-                                    border = if (mine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    border = if (mine && m.failed) BorderStroke(1.dp, MaterialTheme.colorScheme.error) else if (mine) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                     shadowElevation = 1.dp,
                                     modifier = Modifier
                                         .clickable { actionsFor = if (actionsFor == m.id) "" else m.id }
@@ -671,7 +672,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                                     dragX = (dragX + dragAmount).coerceIn(0f, swipeMax)
                                                 },
                                                 onDragEnd = {
-                                                    if (dragX >= swipeArm) {
+                                                    if (!m.local && dragX >= swipeArm) {
                                                         replyTo = m.id
                                                         actionsFor = ""
                                                     }
@@ -746,11 +747,24 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                             )
                                             if (mine) {
                                                 Spacer(Modifier.width(3.dp))
-                                                Text(
-                                                    if (m.seen) "✓✓" else "✓",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
-                                                    color = if (m.seen) Color(0xFF165941) else stampColor,
-                                                )
+                                                when {
+                                                    m.pending -> Text(
+                                                        "…",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = stampColor,
+                                                    )
+                                                    m.failed -> Text(
+                                                        "Retry",
+                                                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { vm.retryMessage(m.id) }.padding(horizontal = 2.dp),
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = MaterialTheme.colorScheme.error,
+                                                    )
+                                                    else -> Text(
+                                                        if (m.seen) "✓✓" else "✓",
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+                                                        color = if (m.seen) Color(0xFF165941) else stampColor,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -758,7 +772,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                 // Reactions pill under the bubble.
                                 val messageReactions = vm.reactions.filter { it.message == m.id }
                                 val grouped = messageReactions.groupBy { it.emoji }
-                                if (grouped.isNotEmpty() || pickerFor == m.id) {
+                                if (!m.local && (grouped.isNotEmpty() || pickerFor == m.id)) {
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
                                         color = MaterialTheme.colorScheme.surface,
@@ -788,7 +802,7 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                                     }
                                 }
                                 // Compact action row (tap a bubble to toggle on phones, always shown for the latest accessibility path).
-                                if (actionsOpen) {
+                                if (actionsOpen && !m.local) {
                                     Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                                         val savedMsg = vm.entries.firstOrNull { it.section == "Stars" && it.data["message"] == m.id }
                                         MessageActionIcon("React", onClick = { pickerFor = if (pickerFor == m.id) "" else m.id }) { Icon(Icons.Default.EmojiEmotions, "React", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -925,8 +939,8 @@ fun ChatScreen(vm: AppViewModel, peer: String?, room: String?) {
                         if (draft.isNotBlank() || attachment != null) {
                             Box(
                                 Modifier.size(42.dp).clip(CircleShape)
-                                    .background(if (vm.busy) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.onSurface)
-                                    .clickable(enabled = !vm.busy) { sendDraft() },
+                                    .background(MaterialTheme.colorScheme.onSurface)
+                                    .clickable { sendDraft() },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(Icons.Default.Send, "Send", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.surface)

@@ -19,11 +19,13 @@ import com.cambuzz.app.data.MarketRequest
 import com.cambuzz.app.data.Message
 import com.cambuzz.app.data.NotifyCenter
 import com.cambuzz.app.data.Post
+import com.cambuzz.app.data.RealtimeChat
 import com.cambuzz.app.data.UploadFile
 import com.cambuzz.app.data.arr
 import com.cambuzz.app.data.isoNow
 import com.cambuzz.app.data.obj
 import com.cambuzz.app.data.parseIso
+import com.cambuzz.app.data.parseMessage
 import com.cambuzz.app.data.str
 import com.cambuzz.app.data.stringMap
 import com.cambuzz.app.data.stringMapToJson
@@ -38,6 +40,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.UUID
 
 sealed interface Route {
     data class Tab(val page: String) : Route
@@ -147,6 +150,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var refreshJob: Job? = null
     private var entriesJob: Job? = null
     private var threadSyncing = false
+    var realtimeConnected by mutableStateOf(false)
+        private set
+    private val realtime = RealtimeChat { runCatching { api.refreshIfNeeded() }; api.accessToken }
+    private val realtimeCallbacks = object : RealtimeChat.Callbacks {
+        override fun onRow(eventType: String, row: JSONObject) { onRealtimeRow(eventType, row) }
+        override fun onStatus(connected: Boolean) { realtimeConnected = connected }
+    }
+    private data class PendingMobileSend(
+        val id: String,
+        val body: String,
+        val peer: String?,
+        val room: String?,
+        val reply: String?,
+        val attachmentUri: Uri? = null,
+        val voice: File? = null,
+    )
+    private val pendingSends = LinkedHashMap<String, PendingMobileSend>()
 
     init {
         start()
@@ -261,6 +281,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun onForeground() {
         foreground = true
         startAlertServiceIfNeeded()
+        if (phase == "main" && api.signedIn) {
+            realtime.resume()
+            syncRealtime()
+        }
         if (phase == "main" && api.signedIn && !busy && !refreshing) {
             viewModelScope.launch {
                 try {
@@ -275,6 +299,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun onBackground() {
         foreground = false
+        realtime.pause()
     }
 
     // ---------- Phone notifications ----------
@@ -442,7 +467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             AlertService.stop(getApplication())
         } else {
             admission = null
-            state = next
+            state = withLocals(next, state)
             phase = "main"
             historyDepth = 60
             activeThread = null
@@ -455,6 +480,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             checkPlatformAccess()
             notifyFromState(next)
             startAlertServiceIfNeeded()
+            syncRealtime()
             applyPendingAlert()
         }
     }
@@ -526,11 +552,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 AlertService.stop(getApplication())
             } else {
                 if (state != null && next.me != state?.me) tab("Hive")
-                state = next
+                state = withLocals(next, state)
                 syncWarning = null
                 if (route == Route.Admin && !next.admin) tab("Hive")
                 notifyFromState(next)
                 applyPendingAlert()
+                syncRealtime()
             }
         } finally {
             refreshing = false
@@ -720,6 +747,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 stack = emptyList()
                 route = Route.Tab("Hive")
                 resetChat()
+                realtime.stop()
+                pendingSends.clear()
+                realtimeConnected = false
                 AlertService.stop(getApplication())
                 NotifyCenter.reset(getApplication())
                 pendingAlert = null
@@ -741,6 +771,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stack = emptyList()
             route = Route.Tab("Hive")
             resetChat()
+            realtime.stop()
+            pendingSends.clear()
+            realtimeConnected = false
             AlertService.stop(getApplication())
             NotifyCenter.reset(getApplication())
             pendingAlert = null
@@ -896,6 +929,186 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Messages ----------
+    private fun chatRooms(s: AppState): List<String> {
+        val ids = LinkedHashSet<String>()
+        for (p in s.posts) if (p.kind == "Clubs" && (p.owner == s.me || hasMark(p.id, "join"))) ids.add(p.id)
+        for (m in s.marks) if (m.uid == s.me && m.role == "leader") ids.add(m.post)
+        return ids.toList()
+    }
+
+    private fun syncRealtime() {
+        val s = state ?: return
+        if (phase != "main" || !api.signedIn) return
+        realtime.connect(s.me, chatRooms(s), realtimeCallbacks)
+    }
+
+    private fun withLocals(next: AppState, previous: AppState?): AppState {
+        if (previous == null || previous.me != next.me) return next
+        val locals = previous.messages.filter { it.local }
+        if (locals.isEmpty()) return next
+        val kept = locals.filter { l ->
+            !next.messages.any { real ->
+                !real.local && real.sender == next.me && real.body == l.body &&
+                    real.recipient == l.recipient && real.club == l.club &&
+                    (real.reply ?: "") == (l.reply ?: "") && real.time >= l.time - 15000
+            }
+        }
+        (locals - kept.toSet()).forEach { pendingSends.remove(it.id) }
+        if (kept.isEmpty()) return next
+        return next.copy(messages = (next.messages + kept).sortedWith(compareBy({ it.time }, { it.id })))
+    }
+
+    private fun onRealtimeRow(eventType: String, row: JSONObject) {
+        val current = state ?: return
+        if (phase != "main") return
+        val id = row.optString("id")
+        if (id.isEmpty()) return
+        if (eventType == "UPDATE") {
+            val seen = !row.isNull("seen_at") && row.optString("seen_at").isNotEmpty()
+            val body = row.str("body")
+            var changed = false
+            val messages = current.messages.map { m ->
+                if (m.id == id && (m.seen != seen || (body != null && m.body != body))) {
+                    changed = true
+                    m.copy(seen = seen, body = body ?: m.body)
+                } else m
+            }
+            if (changed) state = current.copy(messages = messages)
+            return
+        }
+        if (eventType != "INSERT") return
+        val sender = row.str("sender_id") ?: return
+        val recipient = row.str("recipient_id")
+        val club = row.str("club_id")
+        val attachment = row.str("attachment")
+        if (!attachment.isNullOrEmpty()) {
+            // Photos need a signed URL; fetch only that conversation.
+            pollThread(if (club == null) (if (sender == current.me) recipient else sender) else null, club)
+            return
+        }
+        val fresh = Message(
+            id = id,
+            sender = sender,
+            body = row.str("body") ?: "",
+            time = parseIso(row.str("created_at") ?: ""),
+            seen = !row.isNull("seen_at") && row.optString("seen_at").isNotEmpty(),
+            recipient = recipient,
+            club = club,
+            announcement = row.str("announcement"),
+            image = null,
+            document = null,
+            audio = null,
+            reply = row.str("reply"),
+        )
+        mergeRealtime(fresh)
+    }
+
+    private fun mergeRealtime(fresh: Message) {
+        val current = state ?: return
+        val existing = current.messages.firstOrNull { it.id == fresh.id }
+        if (existing != null) {
+            if (existing.seen != fresh.seen || existing.body != fresh.body) {
+                state = current.copy(messages = current.messages.map {
+                    if (it.id == fresh.id) it.copy(seen = fresh.seen, body = fresh.body) else it
+                })
+            }
+            return
+        }
+        val me = current.me
+        var matched: PendingMobileSend? = null
+        var matchedLocalId: String? = null
+        if (fresh.sender == me) {
+            for (job in pendingSends.values) {
+                val local = current.messages.firstOrNull { it.id == job.id }
+                if (local != null && local.pending &&
+                    job.body == fresh.body && job.peer == fresh.recipient &&
+                    job.room == fresh.club && (job.reply ?: "") == (fresh.reply ?: "")
+                ) {
+                    matched = job
+                    matchedLocalId = local.id
+                    break
+                }
+            }
+        }
+        val messages: List<Message> = if (matched != null && matchedLocalId != null) {
+            pendingSends.remove(matched.id)
+            current.messages.map {
+                if (it.id == matchedLocalId) fresh.copy(local = false, pending = false, failed = false) else it
+            }
+        } else current.messages + fresh
+        val sorted = messages.sortedWith(compareBy({ it.time }, { it.id }))
+        state = current.copy(messages = sorted)
+        val open = route as? Route.Chat
+        if (open != null && open.peer != null && fresh.club == null && fresh.sender == open.peer && fresh.recipient == me && !fresh.seen) {
+            markRead(fresh.sender)
+        }
+        notifyFromState(state ?: current)
+    }
+
+    private fun setLocalState(id: String, pending: Boolean, failed: Boolean) {
+        val current = state ?: return
+        state = current.copy(messages = current.messages.map {
+            if (it.id == id) it.copy(pending = pending, failed = failed) else it
+        })
+    }
+
+    private fun replaceLocal(id: String, confirmed: Message) {
+        val current = state ?: return
+        var found = false
+        val messages = current.messages.map { m ->
+            if (m.id == id) {
+                found = true
+                confirmed.copy(local = false, pending = false, failed = false)
+            } else m
+        }.sortedWith(compareBy({ it.time }, { it.id }))
+        if (found) state = current.copy(messages = messages)
+    }
+
+    private fun deliverMessage(job: PendingMobileSend) {
+        viewModelScope.launch {
+            val owner = state?.me ?: return@launch
+            val ctx = getApplication<Application>()
+            setLocalState(job.id, pending = true, failed = false)
+            try {
+                val fields = LinkedHashMap<String, String>()
+                fields["body"] = job.body
+                if (job.peer != null) fields["peer"] = job.peer
+                if (job.room != null) fields["post"] = job.room
+                if (!job.reply.isNullOrEmpty()) fields["reply"] = job.reply
+                val result = withContext(Dispatchers.IO) {
+                    when {
+                        job.voice != null -> {
+                            val bytes = job.voice.readBytes()
+                            if (bytes.isEmpty()) throw ApiException("Could not record the voice message.")
+                            api.apiMultipart("message", fields, mapOf("audio" to UploadFile(bytes, "audio/mp4", "voice.m4a")))
+                        }
+                        job.attachmentUri != null -> {
+                            val type = ctx.contentResolver.getType(job.attachmentUri)
+                            val attach = if (type == "application/pdf") ImageUtil.preparePdf(ctx, job.attachmentUri)
+                            else ImageUtil.prepare(ctx, job.attachmentUri, maxSide = 1440, budget = 3_500_000)
+                            api.apiMultipart("message", fields, mapOf("image" to attach))
+                        }
+                        else -> api.apiMultipart("message", fields)
+                    }
+                }
+                val record = result.obj("record")?.let { parseMessage(it) }
+                if (state?.me != owner) return@launch
+                if (record != null) replaceLocal(job.id, record) else pollThread(job.peer, job.room)
+                pendingSends.remove(job.id)
+                job.voice?.let { runCatching { it.delete() } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (state?.me == owner) setLocalState(job.id, pending = false, failed = true)
+            }
+        }
+    }
+
+    fun retryMessage(id: String) {
+        val job = pendingSends[id] ?: return
+        deliverMessage(job)
+    }
+
     fun sendMessage(
         body: String,
         peer: String?,
@@ -904,56 +1117,74 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         attachmentUri: Uri?,
         onDone: () -> Unit,
     ) {
-        launchAction {
-            val ctx = getApplication<Application>()
-            var attach: UploadFile? = null
-            if (attachmentUri != null) {
-                attach = withContext(Dispatchers.IO) {
-                    val type = ctx.contentResolver.getType(attachmentUri)
-                    if (type == "application/pdf") ImageUtil.preparePdf(ctx, attachmentUri)
-                    else ImageUtil.prepare(ctx, attachmentUri, maxSide = 1440, budget = 3_500_000)
-                }
-            }
-            val trimmed = body.trim()
-            if (trimmed.isEmpty() && attach == null) return@launchAction
-            val text = trimmed.ifEmpty {
-                if (attach?.mime == "application/pdf") "Document" else "Photo"
-            }
-            if (text.length > 1400) throw ApiException("Please shorten your message.")
-            val fields = LinkedHashMap<String, String>()
-            fields["body"] = text
-            if (peer != null) fields["peer"] = peer
-            if (room != null) fields["post"] = room
-            if (!reply.isNullOrEmpty()) fields["reply"] = reply
-            withContext(Dispatchers.IO) {
-                api.apiMultipart("message", fields, if (attach != null) mapOf("image" to attach) else emptyMap())
-            }
-            // Show the sent message at once with the small thread read.
-            runCatching { syncThread(peer, room) }
-            onDone()
+        val current = state ?: return
+        val ctx = getApplication<Application>()
+        val trimmed = body.trim()
+        if (trimmed.isEmpty() && attachmentUri == null) return
+        val mime = if (attachmentUri != null) ctx.contentResolver.getType(attachmentUri) else null
+        val text = trimmed.ifEmpty { if (mime == "application/pdf") "Document" else "Photo" }
+        if (text.length > 1400) {
+            notice = "Please shorten your message."
+            return
         }
+        val id = "local-" + UUID.randomUUID()
+        val preview = if (attachmentUri != null && mime != "application/pdf") attachmentUri.toString() else null
+        val local = Message(
+            id = id,
+            sender = current.me,
+            body = text,
+            time = System.currentTimeMillis(),
+            seen = false,
+            recipient = peer,
+            club = room,
+            announcement = null,
+            image = preview,
+            document = null,
+            audio = null,
+            reply = reply,
+            local = true,
+            pending = true,
+        )
+        state = current.copy(messages = (current.messages + local).sortedWith(compareBy({ it.time }, { it.id })))
+        val job = PendingMobileSend(id, text, peer, room, reply, attachmentUri = attachmentUri)
+        pendingSends[id] = job
+        onDone()
+        deliverMessage(job)
     }
 
     fun sendVoice(file: File, peer: String?, room: String?, reply: String?, onDone: () -> Unit) {
-        launchAction {
-            val bytes = withContext(Dispatchers.IO) { file.readBytes() }
-            if (bytes.isEmpty()) throw ApiException("Could not record the voice message.")
-            if (bytes.size > 3145728) throw ApiException("Voice message is too long.")
-            val fields = LinkedHashMap<String, String>()
-            fields["body"] = "Voice message"
-            if (peer != null) fields["peer"] = peer
-            if (room != null) fields["post"] = room
-            if (!reply.isNullOrEmpty()) fields["reply"] = reply
-            withContext(Dispatchers.IO) {
-                api.apiMultipart("message", fields, mapOf("audio" to UploadFile(bytes, "audio/mp4", "voice.m4a")))
-            }
-            try {
-                file.delete()
-            } catch (_: Exception) {
-            }
-            runCatching { syncThread(peer, room) }
-            onDone()
+        val current = state ?: return
+        if (file.length() == 0L) {
+            notice = "Could not record the voice message."
+            return
         }
+        if (file.length() > 3_145_728L) {
+            file.delete()
+            notice = "Voice message is too long."
+            return
+        }
+        val id = "local-" + UUID.randomUUID()
+        val local = Message(
+            id = id,
+            sender = current.me,
+            body = "Voice message",
+            time = System.currentTimeMillis(),
+            seen = false,
+            recipient = peer,
+            club = room,
+            announcement = null,
+            image = null,
+            document = null,
+            audio = null,
+            reply = reply,
+            local = true,
+            pending = true,
+        )
+        state = current.copy(messages = (current.messages + local).sortedWith(compareBy({ it.time }, { it.id })))
+        val job = PendingMobileSend(id, "Voice message", peer, room, reply, voice = file)
+        pendingSends[id] = job
+        onDone()
+        deliverMessage(job)
     }
 
     fun downloadAudio(path: String, onDone: (Result<File>) -> Unit) {
@@ -992,11 +1223,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (live.me != current.me) return
             val fetched = fresh.map { it.id }.toSet()
             val oldest = fresh.minOfOrNull { it.time } ?: Long.MAX_VALUE
-            val others = live.messages.filter { m -> !inThread(m, peer, room) }
-            val older = live.messages.filter { m ->
-                inThread(m, peer, room) && m.id !in fetched && m.time <= oldest
+            val threadRows = live.messages.filter { m -> inThread(m, peer, room) }
+            val localsRaw = threadRows.filter { it.local }
+            val keptLocals = localsRaw.filter { l ->
+                !fresh.any { real ->
+                    real.sender == live.me && real.body == l.body && real.recipient == l.recipient &&
+                        real.club == l.club && (real.reply ?: "") == (l.reply ?: "") && real.time >= l.time - 15000
+                }
             }
-            val merged = (others + older + fresh).sortedWith(compareBy({ it.time }, { it.id }))
+            (localsRaw - keptLocals.toSet()).forEach { pendingSends.remove(it.id) }
+            val others = live.messages.filter { m -> !inThread(m, peer, room) }
+            val older = threadRows.filter { m -> !m.local && m.id !in fetched && m.time <= oldest }
+            val merged = (others + older + keptLocals + fresh).sortedWith(compareBy({ it.time }, { it.id }))
             val unread = peer != null && merged.any { it.sender == peer && it.recipient == live.me && !it.seen }
             val shown = if (unread) {
                 merged.map { if (it.sender == peer && it.recipient == live.me) it.copy(seen = true) else it }
@@ -1104,7 +1342,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             historyDepth = nextDepth
             try {
                 val s = withContext(Dispatchers.IO) { api.loadAllState(thread, nextDepth) }
-                if (!s.enroll) state = s
+                if (!s.enroll) {
+                    state = withLocals(s, state)
+                    syncRealtime()
+                }
             } catch (e: Exception) {
                 historyDepth = previous
                 throw e
@@ -1296,6 +1537,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             stack = emptyList()
             route = Route.Tab("Hive")
             resetChat()
+            realtime.stop()
+            pendingSends.clear()
+            realtimeConnected = false
             AlertService.stop(getApplication())
             NotifyCenter.reset(getApplication())
             pendingAlert = null

@@ -131,6 +131,9 @@ data class Message(
     val document: String?,
     val audio: String?,
     val reply: String?,
+    val local: Boolean = false,
+    val pending: Boolean = false,
+    val failed: Boolean = false,
 )
 
 fun parseMessage(o: JSONObject) = Message(
