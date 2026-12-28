@@ -1959,18 +1959,47 @@
     if (old) void client.removeChannel(old);
     const uid = hive.me;
     const rooms = chatRooms();
-    const onEvent = (payload: {
-      new?: Record<string, string>;
-      old?: Record<string, string>;
-    }) => {
-      const row = payload.new || payload.old;
-      if (!row) return;
+    const routeThread = (row: Record<string, string>) => {
       if (row.club_id) queueThread(row.club_id, true);
       else {
         const other =
           row.sender_id === uid ? row.recipient_id : row.sender_id;
         if (other) queueThread(other);
       }
+    };
+    const rowMessage = (row: Record<string, string>): Message => ({
+      id: row.id,
+      sender: row.sender_id,
+      recipient: row.recipient_id || undefined,
+      club: row.club_id || undefined,
+      body: row.body || "",
+      announcement: row.announcement || undefined,
+      reply: row.reply || undefined,
+      time: Date.parse(row.created_at),
+      seen: !!row.seen_at,
+    });
+    const onEvent = (payload: {
+      eventType?: string;
+      new?: Record<string, string>;
+      old?: Record<string, string>;
+    }) => {
+      const row = payload.new || payload.old;
+      if (!row || !hive) return;
+      if (payload.eventType === "UPDATE") {
+        // Read receipts and other updates: patch the known row, no request.
+        const known = hive.messages.find((m) => m.id === row.id);
+        if (known) {
+          known.seen = !!row.seen_at;
+          if (row.body && known.body !== row.body) known.body = row.body;
+        }
+        return;
+      }
+      // Text messages need no signed URL. Merge the row at once.
+      if (!row.attachment) {
+        mergeMessages([rowMessage(row)]);
+        return;
+      }
+      routeThread(row);
     };
     let next = client.channel("chat:" + uid + ":" + ++chatSeq);
     for (const event of ["INSERT", "UPDATE"] as const) {
